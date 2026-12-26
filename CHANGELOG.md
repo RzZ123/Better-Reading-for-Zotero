@@ -1,6 +1,8 @@
-# 研笺更新记录
+# Better Reading for Zotero 更新记录
 
-[返回首页](README.md) · [下载最新版本](https://github.com/RzZ123/zotero-paperleaf/releases/latest)
+[返回首页](README.md) · [下载最新版本](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest)
+
+GitHub 项目已更名为 **Better Reading for Zotero**。插件仍叫 **研笺 · Paperleaf**，1.5.1 安装包未变，已安装的用户无需操作。
 
 ## 1.5.1
 

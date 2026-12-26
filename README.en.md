@@ -1,9 +1,9 @@
 <p align="center"><img src="src/icon.svg" width="72" height="72" alt="Paperleaf book icon"></p>
-<h1 align="center">Paperleaf · 研笺</h1>
+<h1 align="center">Better Reading for Zotero</h1>
 <p align="center">Compare papers, follow citations back to the PDF, and keep equations intact in translations and Zotero notes.</p>
 <p align="center">
-  <strong><a href="https://github.com/RzZ123/zotero-paperleaf/releases/download/v1.5.1/Paperleaf-1.5.1.xpi">Download v1.5.1 (.xpi)</a></strong> ·
-  <a href="https://github.com/RzZ123/zotero-paperleaf/releases/latest">Latest release</a> ·
+  <strong><a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.5.1/Paperleaf-1.5.1.xpi">Download v1.5.1 (.xpi)</a></strong> ·
+  <a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest">Latest release</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
@@ -16,13 +16,13 @@
 
 ## Install
 
-Paperleaf is an independent plugin for **Zotero Desktop 10.0.x**. It has been tested on macOS with Zotero 10.0.11. The plugin interface is currently in Simplified Chinese.
+Zotero lists the plugin as **研笺 · Paperleaf**. It supports **Zotero Desktop 10.0.x** and has been tested on macOS with Zotero 10.0.11. The interface is in Simplified Chinese.
 
-1. Download the `.xpi` asset from [Releases](https://github.com/RzZ123/zotero-paperleaf/releases/latest) and leave it intact.
+1. Download the `.xpi` asset from [Releases](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest) and leave it intact.
 2. In Zotero, open **Tools → Plugins** and drag the file into the window. Alternatively, use the gear menu → **Install Plugin From File…**. [Zotero plugin instructions](https://www.zotero.org/support/plugins)
 3. Click the green book to the left of the library search box. The gear in the sidebar opens **模型设置** (model settings).
 
-Save drafts before updating. Version 1.5.1 uses manual updates through Releases.
+If you already have Paperleaf 1.5.1, the project rename requires no action. For future updates, save your drafts and install the new `.xpi` from Releases.
 
 ## Connect a model
 
@@ -63,8 +63,8 @@ History is stored locally in `paperleaf-history.sqlite` in the Zotero profile, w
 
 Run `python3 build.py` with Python 3.9+ to create `build/Paperleaf-1.5.1.xpi`. Use `node --test tests/*.test.js` with Node.js 22+ to run the offline tests. The source includes the runtime dependencies.
 
-[Illustrated guide (Chinese)](docs/guide.md) · [Data handling (Chinese)](docs/privacy.md) · [Build notes (Chinese)](docs/development.md) · [Report an issue](https://github.com/RzZ123/zotero-paperleaf/issues)
+[Illustrated guide (Chinese)](docs/guide.md) · [Data handling (Chinese)](docs/privacy.md) · [Build notes (Chinese)](docs/development.md) · [Report an issue](https://github.com/RzZ123/Better-Reading-for-Zotero/issues)
 
 Please remove credentials, sign-in URLs, private papers and conversation text from issue reports.
 
-Paperleaf is distributed under the [MIT License](LICENSE). Bundled [KaTeX](vendor/katex-LICENSE.txt) and [markdown-it](vendor/markdown-it-LICENSE.txt) retain their own licenses.
+Better Reading for Zotero is an independent project distributed under the [MIT License](LICENSE). Bundled [KaTeX](vendor/katex-LICENSE.txt) and [markdown-it](vendor/markdown-it-LICENSE.txt) retain their own licenses.

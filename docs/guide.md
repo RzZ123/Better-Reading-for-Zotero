@@ -1,14 +1,14 @@
-[研笺首页](../README.md) · [数据与隐私](privacy.md) · [安装包](https://github.com/RzZ123/zotero-paperleaf/releases/latest) · [离线图解](https://github.com/RzZ123/zotero-paperleaf/releases/download/v1.5.1/Paperleaf-1.5.1-guide.zh-CN.html)
+[Better Reading for Zotero](../README.md) · [数据与隐私](privacy.md) · [安装包](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest) · [离线图解](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.5.1/Paperleaf-1.5.1-guide.zh-CN.html)
 
-# 研笺使用指南
+# Better Reading for Zotero 使用指南
 
-从两篇论文开始，试一次对照提问，再把其中一段译文存成 Zotero 笔记。下次打开这组论文时，可以直接找到上次的问题。下图均使用示例论文和本机模拟服务。
+在 Zotero 里，插件名是 **研笺 · Paperleaf**。从两篇论文开始，试一次对照提问，再把一段译文存成 Zotero 笔记。下次打开这组论文时，可以直接找到上次的问题。下图均使用示例论文和本机模拟服务。
 
 [安装](#安装与升级) · [模型](#连接模型) · [多篇问答](#对照两篇论文) · [历史](#找回上次的对话) · [单篇阅读](#只读一篇论文) · [翻译](#翻译与公式) · [笔记](#保存笔记) · [排错](#常见问题)
 
 ## 安装与升级
 
-1. 在电脑上打开 [最新发布](https://github.com/RzZ123/zotero-paperleaf/releases/latest)，展开 **Assets**，下载文件名以 `.xpi` 结尾的附件。若浏览器试图安装扩展，右键链接并选择「链接另存为」。
+1. 在电脑上打开 [最新发布](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest)，展开 **Assets**，下载文件名以 `.xpi` 结尾的附件。若浏览器试图安装扩展，右键链接并选择「链接另存为」。
 2. 在 Zotero 桌面版 10.0.x 的 **工具 → 插件** 中拖入该文件，或通过齿轮菜单的 **Install Plugin From File…** 选取它。
 3. 在插件列表确认 **研笺 · Paperleaf** 已启用。文献库搜索框左边会出现绿色书本和时钟。打开 PDF 后，阅读器的工具栏也有研笺入口。
 
@@ -147,4 +147,4 @@ $$\mathrm{MSE} = \frac{1}{N}\sum_{i=1}^N (x_i-\hat{x}_i)^2$$
 
 **同组对话消失**　从「全部历史」核对原组合，确认没有暂停自动保存。未保存的草稿和暂停期间的问答不会在重启后恢复。
 
-如需[反馈问题](https://github.com/RzZ123/zotero-paperleaf/issues)，请提供版本、系统、进入路径和脱敏后的报错。不要粘贴密钥、授权回调地址或整篇论文。
+如需[反馈问题](https://github.com/RzZ123/Better-Reading-for-Zotero/issues)，请提供版本、系统、进入路径和脱敏后的报错。不要粘贴密钥、授权回调地址或整篇论文。

@@ -1,16 +1,16 @@
-[研笺首页](../README.md) · [更新记录](../CHANGELOG.md) · [发布版本](https://github.com/RzZ123/zotero-paperleaf/releases)
+[Better Reading for Zotero](../README.md) · [更新记录](../CHANGELOG.md) · [发布版本](https://github.com/RzZ123/Better-Reading-for-Zotero/releases)
 
 # 构建与验证
 
-面向希望检查源码或自行构建的读者。直接使用插件只需从发布页下载 `.xpi`。
+Better Reading for Zotero 是 GitHub 项目名。插件在 Zotero 中显示为 **研笺 · Paperleaf**，安装包沿用 `Paperleaf-版本号.xpi`。直接使用插件只需从发布页下载 `.xpi`。
 
 ## 构建 1.5.1
 
 需要 Python 3.9 或以上，运行测试建议使用 Node.js 22 或以上。下载源码后，构建和测试可在离线环境中完成，无需安装 npm 包、登录账号或提供 API 密钥。
 
 ```sh
-git clone --branch v1.5.1 --depth 1 https://github.com/RzZ123/zotero-paperleaf.git
-cd zotero-paperleaf
+git clone --branch v1.5.1 --depth 1 https://github.com/RzZ123/Better-Reading-for-Zotero.git
+cd Better-Reading-for-Zotero
 python3 build.py
 node --test tests/*.test.js
 ```
