@@ -1,0 +1,25 @@
+# Built packages and Python caches
+/build/
+/dist/
+*.xpi
+__pycache__/
+*.py[cod]
+node_modules/
+
+# Machine-local data and credentials
+.DS_Store
+Thumbs.db
+*.log
+*.sqlite*
+*.db*
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pdf
+/test.default/
+/profiles/
+/storage/
+/work/
+/outputs/

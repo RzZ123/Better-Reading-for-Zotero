@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "研笺 · Paperleaf",
+  "version": "1.5.1",
+  "description": "多篇问答与本组对话历史、PDF 本文对话、ChatGPT 跨重启全文续问、划词翻译与公式排版、Zotero 笔记。",
+  "author": "Paperleaf",
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "applications": {
+    "zotero": {
+      "id": "paperleaf@yanjian.local",
+      "strict_min_version": "10.0",
+      "strict_max_version": "10.0.*",
+      "update_url": "https://paperleaf.invalid/updates.json"
+    }
+  }
+}

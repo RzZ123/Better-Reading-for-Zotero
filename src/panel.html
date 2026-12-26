@@ -1,0 +1,312 @@
+<aside id="leaf" lang="zh-CN" aria-label="研笺 阅读助手">
+  <div id="resizer" aria-hidden="true" title="拖动调整宽度"></div>
+  <header>
+    <div id="brand"></div>
+    <strong>研笺</strong>
+    <span class="latin">Paperleaf</span>
+    <span class="spacer"></span>
+    <button id="library-history" class="plain" data-icon="history" aria-label="问答历史" aria-pressed="false" title="全部问答历史">全部历史</button>
+    <button id="settings" class="icon" title="模型设置" aria-label="模型设置" data-icon="gear"></button>
+    <button id="close" class="icon" title="收起侧栏" aria-label="收起侧栏" data-icon="close"></button>
+  </header>
+  <div id="reading">
+    <section id="source-picker" aria-label="选择多篇问答的文献" hidden>
+      <div class="picker-header">
+        <div class="row"><h2>多篇问答</h2><span class="spacer"></span>
+          <button id="picker-return" class="link" data-icon="back">返回对话</button>
+        </div>
+        <p id="picker-help"></p>
+        <div class="topic-filter"><i data-icon="scope"></i><input id="picker-search" type="search" placeholder="搜索标题、作者或年份" aria-label="搜索当前列表中的文献"/></div>
+        <div class="row picker-tools">
+          <span id="picker-count" role="status"></span><span class="spacer"></span>
+          <button id="picker-all" class="link">全选</button>
+          <button id="picker-none" class="plain">清空勾选</button>
+        </div>
+      </div>
+      <div id="picker-scroll" class="scroll">
+        <div id="picker-list"></div><button class="link" id="picker-more" hidden>显示更多</button>
+        <p id="picker-empty" hidden></p>
+      </div>
+      <div class="bottom">
+        <div class="row" id="picker-delta" hidden><span>文献列表已变化</span><span class="spacer"></span><button id="picker-sync" class="link" data-icon="sync">重新选择</button></div>
+        <button id="picker-apply" class="primary" data-icon="chat">选择至少两篇文献</button>
+      </div>
+    </section>
+    <div class="paper">
+      <span class="docicon" data-icon="file"></span>
+      <div class="about"><strong id="title"></strong><small id="source"></small></div>
+      <button id="manage-papers" class="link" hidden>管理文献</button>
+      <button id="change-set" class="link" title="从 Zotero 当前列表选取另一组文献" hidden>换一组</button>
+      <button class="icon" id="rebind" title="切换到当前选中的文献" aria-label="切换到当前选中的文献" data-icon="sync"></button>
+    </div>
+    <div class="row" id="library-delta" hidden>
+      <span id="delta-message">当前对话仍用原文献</span><span class="spacer"></span>
+      <button id="use-changed" class="link">更新文献</button>
+      <button class="icon" id="keep-set" title="保留当前文献范围" aria-label="保留当前文献范围" data-icon="close"></button>
+    </div>
+    <div id="topic-members" role="list" aria-label="本组文献" hidden></div>
+    <nav aria-label="阅读工具">
+      <button data-tab="chat" data-icon="chat">问答</button>
+      <button data-tab="translate" data-icon="lang">翻译</button>
+      <button data-tab="notes" data-icon="note">笔记<span class="dot" id="draft-dot" hidden></span></button>
+    </nav>
+    <div id="setup" hidden><span>首次使用 AI 功能，请先连接模型。</span><button id="setup-btn" class="link">去设置</button></div>
+    <section id="chat">
+      <div id="topic-bar" class="row" hidden>
+        <button id="topic-toggle" class="link" aria-expanded="false" aria-controls="topic-shelf" data-icon="history">
+          <span id="topic-kind">本文对话</span><span id="topic-count"></span><i data-icon="down"></i>
+        </button>
+        <span id="topic-name"></span><span class="spacer"></span>
+        <button id="topic-new" data-icon="plus" class="link" title="保留现有对话，另开一段问答">新对话</button>
+      </div>
+      <div id="topic-shelf" hidden>
+        <div class="topic-tools">
+          <div class="topic-filter"><i data-icon="scope"></i><input id="topic-search" type="search" aria-label="搜索当前文献对话" placeholder="搜索本文的话题或问题"/></div>
+          <div class="row"><span id="topic-summary" role="status"></span><span class="spacer"></span><button class="link" id="topic-current">返回对话</button></div>
+          <button id="topic-back" class="link" data-icon="back" hidden>返回当前对话</button>
+        </div>
+        <div class="scroll" id="topic-scroll"><p id="topic-empty" hidden></p><div id="topic-list"></div></div>
+        <div id="topic-foot"><i data-icon="book"></i><span id="topic-help"></span></div>
+      </div>
+      <div id="bundle" hidden>
+        <div class="row bundle-head">
+          <span id="bundle-count" role="status"></span><span class="spacer"></span>
+          <button id="bundle-all" class="link">全选</button>
+          <button id="bundle-none" class="plain">全不选</button>
+        </div>
+        <div class="scroll" id="paper-list"></div>
+        <small id="bundle-hint"></small>
+      </div>
+      <div id="history" class="scroll">
+      <button class="link" id="load-past" hidden>显示更早的问答</button>
+      <div id="bundle-start" hidden>
+        <h2>对照阅读</h2>
+        <p>选择比较角度，或直接输入问题。</p>
+        <div class="bundle-prompts">
+          <button data-icon="layers" aria-label="方法与结果对照" title="方法与结果对照" data-prompt="按研究问题、核心方法、数据和主要结果对比所选论文，给出简洁对照表，标注文献和页码。"><span>方法与结果对照</span><span class="short-label">方法对比</span><i data-icon="arrow"></i></button>
+          <button data-icon="scope" aria-label="共识与分歧" title="共识与分歧" data-prompt="这些论文的结论有哪些共识和分歧？请区分证据冲突与研究条件不同，并逐篇标注依据。"><span>共识与分歧</span><span class="short-label">共识分歧</span><i data-icon="arrow"></i></button>
+          <button data-icon="target" aria-label="局限与研究空白" title="局限与研究空白" data-prompt="综合所选论文，各自的局限是什么？哪些研究问题尚未解决？请把文中证据和推断分开。"><span>局限与研究空白</span><span class="short-label">研究空白</span><i data-icon="arrow"></i></button>
+        </div>
+      </div>
+      <div id="starter">
+        <div class="intro">
+          <svg class="illustration" viewBox="0 0 100 74" aria-hidden="true" fill="none">
+            <ellipse cx="49" cy="64" rx="42" ry="4" fill="currentColor" opacity=".10"/>
+            <path d="M12 19Q34 15 48 28Q65 14 87 19L87 56Q68 52 48 64Q31 52 12 56Z" fill="var(--soft)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M19 11Q36 9 48 23V61Q36 47 19 48Z" fill="var(--bg)" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"/>
+            <path d="M48 23Q60 10 80 11V48Q64 47 48 61Z" fill="var(--tint)" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"/>
+            <path d="M25 21Q33 21 41 27M25 28Q33 28 41 34M25 35Q32 35 37 39M56 33Q63 27 73 26M56 40Q63 34 68 34" stroke="currentColor" opacity=".6" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M68 9V23L72 20L76 22V9Z" fill="#D28B46"/>
+          </svg>
+          <h2>从哪里开始读？</h2>
+          <p>选一个问题，再按需修改。</p>
+        </div>
+        <div id="starters">
+          <button data-prompt="请用三句话概括这篇论文的核心问题、主要贡献和最重要的结论。" data-icon="target">概括核心贡献<i data-icon="arrow"></i></button>
+          <button data-prompt="请按研究设计、数据来源、方法步骤和评价指标拆解这项研究，并标明依据。" data-icon="layers">拆解研究方法<i data-icon="arrow"></i></button>
+          <button data-prompt="这项研究有哪些局限？请区分作者明确承认的问题和你根据文中证据推断的问题。" data-icon="scope">找出研究局限<i data-icon="arrow"></i></button>
+        </div>
+      </div><div id="conversation" role="log" aria-live="polite"></div></div>
+      <div class="bottom" id="chat-bottom">
+        <div id="quote" hidden><span></span><button id="unquote" class="icon" title="取消引用选文" aria-label="取消引用选文" data-icon="close"></button></div>
+        <div class="row" id="sending-bar">
+          <div class="row" id="sending-mode" role="group" aria-label="本次材料">
+            <button id="attach-text" aria-pressed="true" title="随问题发送选定范围的原文">全文检索</button>
+            <button id="use-pdf" aria-pressed="false" hidden>PDF 会话</button>
+            <button id="only-follow" aria-pressed="false" title="仅用最近两轮对话，不附论文原文">仅追问</button>
+          </div>
+          <span class="spacer"></span><button class="link" id="preview" data-icon="eye">发送预览</button>
+        </div>
+        <div id="material-note" class="row" hidden><small id="material-tip"></small><button id="end-session" class="link" hidden>结束</button></div>
+        <div id="focus-turn" hidden><i data-icon="reply"></i><span></span><button class="icon" id="remove-focus" aria-label="取消指定的历史问题" title="取消指定的历史问题" data-icon="close"></button></div>
+        <div id="composer">
+          <textarea rows="2" id="ask" maxlength="6000" aria-label="向论文提问" placeholder="向这篇论文提问…" spellcheck="false"></textarea>
+          <div class="row">
+            <select id="scope" aria-label="问答材料范围" title="选择发送给模型的材料">
+              <option value="paper">本机全文</option>
+              <option value="mixed" hidden>多篇全文</option>
+              <option value="summaries" hidden>仅摘要</option>
+              <option value="page">当前 PDF 页</option>
+              <option value="selection">仅选中文字</option>
+              <option value="abstract">仅摘要</option>
+            </select>
+            <span id="follow-hint" class="sub" hidden></span>
+            <span class="spacer"></span>
+            <select id="quick-effort" aria-label="推理强度" title="本次及后续的推理强度" hidden></select>
+            <button class="icon" id="reset" title="删除此对话的本机历史" aria-label="删除此对话的本机历史" data-icon="clear"></button>
+            <button id="send" class="primary square" title="发送问题 ⌘ / Ctrl + Enter" aria-label="发送问题" data-icon="send"></button>
+          </div>
+        </div>
+        <div class="caption row"><button id="model" class="link"></button><span class="spacer"></span><button class="link" id="manage-chat" hidden>管理用量 ↗</button><span id="hint">⌘ + Enter 发送</span></div>
+      </div>
+    </section>
+    <section id="translate" hidden>
+      <div class="scroll pad">
+        <div class="row engine-bar">
+          <label for="engine">翻译引擎</label>
+          <select id="engine" aria-label="翻译引擎"></select>
+          <button class="icon" id="engine-settings" title="配置当前引擎" aria-label="配置当前引擎" data-icon="gear"></button>
+        </div>
+        <small id="route"></small>
+        <div id="translate-config" hidden>
+          <div class="row"><strong id="translate-title"></strong><span class="spacer"></span><button id="api-help" class="link">接口说明 ↗</button></div>
+          <div class="field-group" id="application-row"><label for="app-id">应用 ID</label>
+            <input class="field" id="app-id" type="text" autocomplete="off" spellcheck="false" placeholder="有道智云应用 ID"></div>
+          <div class="field-group"><label for="translate-key" id="translate-key-name">API 密钥</label>
+            <input class="field" id="translate-key" type="password" autocomplete="new-password">
+            <div class="row"><label class="check"><input type="checkbox" id="keep-key" checked>记住密钥</label><span class="spacer"></span>
+              <button id="delete-key" class="link" hidden>删除密钥</button></div>
+            <small>密钥保存在 Zotero 登录管理器，取消勾选则仅本次有效。测试会发送一句英文，可能产生费用。</small>
+          </div>
+          <div class="row"><button id="test-engine" class="secondary">测试翻译</button><span class="spacer"></span>
+          <button id="cancel-engine" class="plain">取消</button><button id="save-engine" class="primary">保存</button></div>
+        </div>
+        <div class="row direction">
+          <select id="from" aria-label="原文语言"></select>
+          <button id="swap" class="icon" title="交换语言" aria-label="交换语言" data-icon="swap"></button>
+          <select id="language" aria-label="译文语言"></select>
+        </div>
+        <div class="row"><label for="original">原文</label><span class="spacer"></span><span id="from-page" class="sub"></span><button id="clear-original" class="plain" data-icon="clear">清空</button></div>
+        <textarea id="original" class="field" rows="4" placeholder="在 PDF 中选中文字后点「翻译」，或粘贴原文。" spellcheck="false"></textarea>
+        <div class="row actions">
+          <button class="link" id="translation-model" hidden></button><span class="sub" id="translate-hint"></span>
+          <span class="spacer"></span><button class="primary" id="go-translate" data-icon="lang">翻译</button>
+        </div>
+        <div class="line"></div>
+        <div class="row translation-heading">
+          <h3>译文</h3><span class="sub" id="translated-by"></span>
+          <button id="translation-source" class="plain" aria-controls="translated" aria-pressed="false" hidden>源码</button>
+          <button id="copy-translation" class="plain" data-icon="copy" title="复制译文，保留 LaTeX 公式">复制</button>
+          <button id="keep-translation" class="plain" data-icon="add">加入笔记</button>
+        </div>
+        <small id="translation-warning" role="status" hidden></small>
+        <div id="translated" class="prose" aria-live="polite" aria-busy="false"></div>
+      </div>
+    </section>
+    <section id="notes" hidden>
+      <div class="pad note-body">
+        <input id="note-title" class="field" type="text" maxlength="160" aria-label="笔记标题" placeholder="阅读笔记">
+        <div id="draft-view" class="scroll prose" hidden></div>
+        <textarea id="draft" spellcheck="false" class="field" aria-label="笔记正文" placeholder="记下想法，也可以把 PDF 摘录、译文和回答加入这里。"></textarea>
+        <small id="note-dest"></small>
+        <div class="row"><button class="plain" id="view-note" data-icon="eye">预览</button><button class="plain" id="copy-note" data-icon="copy">复制</button>
+          <span class="spacer"></span>
+          <button id="save-note" class="primary" data-icon="save">保存到 Zotero</button>
+        </div>
+        <small class="sub">草稿仅在本次运行中保留。保存会新建一条笔记。</small>
+      </div>
+    </section>
+  </div>
+  <section id="archive" hidden aria-label="问答历史">
+    <div class="row preview-head"><button id="archive-back" class="icon" aria-label="返回问答" data-icon="back"></button><h2>问答历史</h2><span class="spacer"></span><span class="local-badge">本机记录</span></div>
+    <div class="archive-top">
+      <input type="search" id="archive-search" class="field" placeholder="搜索论文标题或最近的问题" aria-label="搜索问答历史"/>
+      <div class="row" id="archive-filters" role="group" aria-label="历史类型">
+        <button data-archive-type="all" aria-pressed="true">全部</button><button data-archive-type="single" aria-pressed="false">单篇</button><button data-archive-type="multi" aria-pressed="false">多篇</button>
+        <button id="archive-files" data-archive-type="files" aria-pressed="false" hidden>云端文件</button>
+      </div>
+    </div>
+    <div class="scroll" id="archive-scroll"><p id="archive-empty"></p><div id="archive-list"></div></div>
+    <div class="bottom archive-foot"><label class="check"><input type="checkbox" id="archive-enable" checked/><span id="archive-setting">自动保存在本机</span></label><small id="archive-help"></small></div>
+  </section>
+  <section id="request-preview" hidden aria-label="发送前预览">
+    <div class="row preview-head"><button id="preview-back" class="icon" aria-label="返回编辑" data-icon="back"></button><h2>发送预览</h2><span class="spacer"></span><span class="local-badge">尚未发送</span></div>
+    <div class="scroll pad" id="preview-scroll">
+      <div id="preview-service"></div>
+      <div class="preview-stats" id="preview-stats"></div>
+      <div id="preview-docs"></div>
+      <div id="local-evidence" hidden></div>
+      <div id="file-disclosure" hidden></div>
+      <div class="row"><h3>将发送的文字</h3><span class="spacer"></span><span class="sub" id="preview-size"></span></div>
+      <div id="preview-text"></div>
+      <label class="check" id="file-expiration" hidden><input type="checkbox" id="expire-cloud"/>新上传的文件在 30 天后自动删除</label>
+      <small id="send-explanation">只发送此处列出的文字和模型参数。不发送 PDF 文件、图片或笔记。实际计费按模型服务的规则计算。</small>
+    </div>
+    <div class="row bottom"><button id="preview-edit" class="secondary">返回修改</button><span class="spacer"></span><button class="primary" id="preview-send" data-icon="send">确认发送</button></div>
+  </section>
+  <section id="config" hidden>
+    <div class="scroll pad">
+      <div class="row"><button id="back" class="icon" title="返回" aria-label="返回阅读" data-icon="back"></button><h2>模型设置</h2></div>
+      <div class="field-group">
+        <label for="preset">模型服务</label>
+        <select class="field" id="preset">
+          <option value="chatgpt">ChatGPT · 账号登录</option>
+          <option value="openai">OpenAI API · 密钥</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="ollama">Ollama · 本机</option>
+          <option value="custom">自定义 · OpenAI 兼容</option>
+        </select>
+      </div>
+      <div id="gpt-area" hidden>
+        <div id="account-field" class="field-group" hidden>
+          <label for="account">ChatGPT 账号</label><select id="account" class="field"></select>
+          <div class="row"><small id="account-state"></small><span class="spacer"></span>
+          <button id="sign-out" class="link" hidden>退出此账号</button></div>
+        </div>
+        <div id="login-block">
+          <h3>使用 ChatGPT 套餐</h3>
+          <p>在浏览器中登录并授权研笺。可用模型和用量取决于账号与工作区权限。</p>
+          <button id="sign-in" data-oai-siwc-button="true" lang="en">Continue with ChatGPT</button>
+          <small>授权信息保存在 Zotero 登录管理器。你可以随时在这里退出账号。</small>
+        </div>
+        <div class="field-group" id="gpt-choices" hidden>
+          <div class="row"><label for="gpt-model">可用模型</label><span class="spacer"></span><button class="link" id="refresh-gpt" data-icon="sync">刷新列表</button></div>
+          <select class="field" id="gpt-model"></select>
+          <div class="row"><small>使用 ChatGPT 套餐</small><span class="spacer"></span><button class="link" id="manage">管理用量 ↗</button></div>
+          <button class="link" id="reauthorize">重新登录</button>
+        </div>
+        <small id="login-status" aria-live="polite"></small>
+        <button id="login-cancel" class="secondary" hidden>取消登录</button>
+        <div id="switch-billing"><span>也可以使用自己单独计费的</span><button class="link" id="switch-api">OpenAI API 密钥</button></div>
+      </div>
+      <div id="api-area">
+        <div class="field-group" id="address-row">
+          <label for="api">API 地址</label>
+          <input class="field" id="api" placeholder="https://example.com/v1" spellcheck="false" autocomplete="off" type="url">
+          <small>填写基础地址或完整的 /chat/completions 地址。</small>
+        </div>
+        <div class="field-group">
+          <div class="row"><label for="key">API 密钥</label><span class="spacer"></span><button class="link" id="create-openai" hidden>获取 OpenAI 密钥 ↗</button></div>
+          <input class="field" id="key" placeholder="无需鉴权的服务可留空" autocomplete="new-password" type="password">
+          <div class="row"><label class="check"><input type="checkbox" id="remember" checked>记住密钥</label><span class="spacer"></span>
+          <label class="check" id="forget-label" hidden><input type="checkbox" id="forget">删除此地址的密钥</label></div>
+          <small id="billing">密钥按接口地址保存在 Zotero 登录管理器。</small>
+        </div>
+        <div class="field-group">
+          <div class="row"><label for="model-name">模型</label><span class="spacer"></span><button class="link" id="fetch-models" data-icon="sync">获取模型列表</button></div>
+          <select class="field" id="api-choices" aria-label="选择 API 模型" hidden></select>
+          <input class="field" id="model-name" placeholder="填写服务商提供的模型 ID" aria-label="模型 ID" spellcheck="false" autocomplete="off" type="text">
+          <small id="api-tip">如果服务不提供列表，直接填写模型 ID 即可。</small>
+        </div>
+      </div>
+      <div class="field-group" id="effort-field">
+        <label for="effort">推理强度</label>
+        <select id="effort" class="field"></select>
+        <small id="effort-help">问答和 AI 翻译共用。推理越强，耗时和用量可能越高。</small>
+      </div>
+      <div class="field-group">
+        <label for="limit">AI 单次原文上限</label>
+        <select class="field" id="limit">
+          <option value="8000">8,000 字符</option><option value="24000" selected>24,000 字符</option>
+          <option value="60000">60,000 字符</option><option value="120000">120,000 字符</option>
+        </select>
+        <small>多篇共用这个上限。长文在本机选段，模型指令和对话另计。</small>
+      </div>
+      <div class="field-group">
+        <label class="check"><input type="checkbox" id="auto-follow">优先仅用对话追问，暂停全文检索</label>
+        <small>默认可继续检索整篇论文。勾选后，普通文字问答会自动切换为「仅追问」，不影响已确认的 PDF 会话。</small>
+      </div>
+      <p class="privacy">ChatGPT 的「全文续问」从本机检索全文，按需附上最多 4 轮同话题片段。重启后也可使用。完整 PDF 需另行确认。可在「全部历史」暂停或删除记录。</p>
+    </div>
+    <div class="bottom row"><button id="test" class="secondary" data-icon="pulse">测试连接</button>
+      <span class="spacer"></span><button id="save" class="primary" data-icon="check">保存设置</button>
+    </div>
+  </section>
+  <div id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title" hidden>
+    <div><h2 id="welcome-title">已连接 ChatGPT 套餐</h2>
+      <p>选定模型并保存后，研笺的 AI 翻译和问答会使用这个账号的 ChatGPT 套餐或点数。你可以在 ChatGPT 设置里查看和管理用量。</p>
+      <div class="row"><button class="link" id="welcome-usage">管理用量 ↗</button><span class="spacer"></span><button class="primary" id="welcome-ok">知道了</button></div>
+    </div>
+  </div>
+  <div id="notice" hidden role="status"><span id="feedback"></span><button class="link" id="notice-usage" hidden>管理用量 ↗</button><button class="icon" id="dismiss" aria-label="关闭提示" data-icon="close"></button></div>
+</aside>
