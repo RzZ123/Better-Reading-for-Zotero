@@ -2,7 +2,18 @@
 // building a group, because that would ignore quick search, tags and saved searches.
 const LibrarySets=(()=>{
   const automaticLimit=12;
-  const inLibrary=win=>!!win?.ZoteroPane&&win.Zotero_Tabs?.selectedID==="zotero-pane";
+  function inLibrary(win){
+    const tabs=win?.Zotero_Tabs;
+    return !!win?.ZoteroPane&&(tabs?.selectedIsLibrary??(tabs?.selectedID==="zotero-pane"));
+  }
+  function activeView(win){
+    if(!inLibrary(win))return null;
+    const pane=win.ZoteroPane;
+    if(!pane.getLibraryView)return pane; // Zotero 10
+    const view=pane.getLibraryView(win.Zotero_Tabs.selectedID);
+    // While a tab is loading, ZoteroPane may still point at the previous tab.
+    return view?.loaded&&view.itemsView?view:null;
+  }
   const owner=item=>item.parentID||item.id;
   const eligible=item=>!!item?.id&&!item.deleted&&(item.isRegularItem?.()||
     (item.isPDFAttachment?.()&&!item.parentItem?.deleted));
@@ -26,12 +37,13 @@ const LibrarySets=(()=>{
     return {all,picks,items,choose,multiple,origin,mark};
   }
   function read(win){
-    if(!inLibrary(win))return null;
-    const pane=win.ZoteroPane;
-    if(!pane.itemsView)return plan([],[]);
-    // The tree supplies the entire filtered result, including rows below the viewport.
-    const visible=pane.getSortedItems?.()||pane.itemsView.getSortedItems?.()||[];
-    return plan(visible,pane.getSelectedItems?.()||[]);
+    const view=activeView(win);
+    if(!view)return null;
+    const tree=view.itemsView;
+    // Always take the list and selection from the same filtered tree.
+    const visible=tree?.getSortedItems?.()??view.getSortedItems?.()??[];
+    const selected=tree?.getSelectedItems?.()??view.getSelectedItems?.()??[];
+    return {...plan(visible,selected),tabID:win.Zotero_Tabs.selectedID};
   }
   function describe(item){
     const top=item.parentItem||item;
@@ -48,9 +60,9 @@ const LibrarySets=(()=>{
     return !!(s.choosing||s.turns?.length||s.changedPapers||s.method!=="local");
   };
   const action=plan=>plan.choose?"重新选文献":"改用"+(plan.multiple?"所选":"列表")+" "+plan.items.length+" 篇";
-  const detail=(plan,manual=false)=>({mark:plan.mark,manual,origin:manual?"自选文献":plan.origin,
+  const detail=(plan,manual=false)=>({mark:plan.mark,tabID:plan.tabID,manual,origin:manual?"自选文献":plan.origin,
     automatic:!manual&&!plan.multiple});
-  return {inLibrary,owner,plan,read,signature,describe,pinned,action,detail,automaticLimit};
+  return {inLibrary,activeView,owner,plan,read,signature,describe,pinned,action,detail,automaticLimit};
 })();
 Object.assign(LeafPanel.prototype,{
   bindLibrarySets(){
@@ -91,20 +103,21 @@ Object.assign(LeafPanel.prototype,{
     this.listenLibrary();
   },
   listenLibrary(){
-    const view=this.win.ZoteroPane?.itemsView;
-    if(!view||this.treeView===view)return;
+    const owner=LibrarySets.activeView(this.win),view=owner?.itemsView;
+    if(this.treeView===view)return;
     this.unlistenLibrary();
-    this.treeView=view;
+    if(!view)return;
+    this.treeOwner=owner;this.treeView=view;
     view.onSelect?.addListener(this.scheduleLibrary);
     view.onRefresh?.addListener(this.scheduleLibrary);
   },
   unlistenLibrary(){
-    clearTimeout(this.treeTimer);clearTimeout(this.readerTimer);clearTimeout(this.coverTimer);
+    clearTimeout(this.treeTimer);
     if(!this.treeView)return;
     for(const ev of ["onSelect","onRefresh"]){
       try{this.treeView[ev]?.removeListener(this.scheduleLibrary);}catch{}
     }
-    this.treeView=null;
+    this.treeView=null;this.treeOwner=null;
   },
   afterCover(){
     // A search or tab selection may have changed under a preview, settings,
@@ -122,6 +135,7 @@ Object.assign(LeafPanel.prototype,{
   tabChanged(){
     const tabs=this.win.Zotero_Tabs,id=tabs.selectedID;
     this.layout();
+    this.listenLibrary();
     clearTimeout(this.readerTimer);clearTimeout(this.treeTimer);
     if(this.archiving||this.setup||this.previewData){this.tabPending=true;return;}
     this.tabPending=false;
@@ -129,13 +143,19 @@ Object.assign(LeafPanel.prototype,{
     const apply=async(retry=0)=>{
       if(this.closed||!this.visible||ticket!==this.loadId||tabs.selectedID!==id||
         this.archiving||this.setup||this.previewData)return;
-      if(id==="zotero-pane"){
+      if(LibrarySets.inLibrary(this.win)){
         this.sourceJump=null;
-        if(this.s?.paper?.multi&&this.libraryContext&&!this.picker){
+        // 11 may notify selection before restoring the new tab's filters.
+        await this.win.ZoteroPane.waitForLibraryView?.(id);
+        if(this.closed||!this.visible||ticket!==this.loadId||tabs.selectedID!==id)return;
+        if(this.archiving||this.setup||this.previewData){this.tabPending=true;return;}
+        this.listenLibrary();
+        const plan=LibrarySets.read(this.win),back=this.returnGroup;
+        if(!plan)return;
+        if(this.s?.paper?.multi&&this.libraryContext?.tabID===id&&!this.picker){
           this.drawSetButtons();return this.syncLibrary();
         }
-        const plan=LibrarySets.read(this.win),back=this.returnGroup;
-        if(back&&back.mark===plan.mark){
+        if(back?.tabID===id&&back.mark===plan.mark){
           const chosen=plan.all.filter(d=>back.ids.has(LibrarySets.owner(d)));
           if(chosen.length===back.ids.size&&chosen.length>=2)
             return this.open(chosen,"listen",null,null,LibrarySets.detail(plan,true));
@@ -159,7 +179,7 @@ Object.assign(LeafPanel.prototype,{
       }
       if(!this.picker&&!this.libraryContext&&this.s?.paper?.pdfID===itemID)return;
       if(this.s?.paper?.multi&&this.libraryContext?.manual){
-        this.returnGroup={mark:this.libraryContext.mark,ids:new Set(this.s.paper.docs.map(d=>d.parentID||d.id))};
+        this.returnGroup={mark:this.libraryContext.mark,tabID:this.libraryContext.tabID,ids:new Set(this.s.paper.docs.map(d=>d.parentID||d.id))};
       }else if(this.libraryContext||this.picker)this.returnGroup=null;
       return this.open(pdf);
     };
@@ -205,7 +225,10 @@ Object.assign(LeafPanel.prototype,{
     if(this.closed||!this.visible||this.archiving||this.setup||this.previewData||
       !LibrarySets.inLibrary(this.win)||!this.s)return;
     const plan=LibrarySets.read(this.win);
+    if(!plan)return;
     const p=this.picker;
+    const tabID=p?.plan.tabID||this.libraryContext?.tabID;
+    if(tabID&&tabID!==plan.tabID)return this.openLibrary(plan,true);
     if(p){
       const changed=p.plan.mark!==plan.mark||p.signature!==LibrarySets.signature(plan.all);
       if(!p.manual&&!p.dirty&&!this.$("picker-search").value&&
@@ -231,6 +254,7 @@ Object.assign(LeafPanel.prototype,{
     if(this.closed||!LibrarySets.inLibrary(this.win))return;
     this.listenLibrary();
     plan=plan||LibrarySets.read(this.win);
+    if(!plan||plan.tabID&&plan.tabID!==this.win.Zotero_Tabs.selectedID)return;
     if(plan.choose){
       if(!this.s||this.s.paper){
         const ticket=this.loadId+1;
@@ -326,6 +350,7 @@ Object.assign(LeafPanel.prototype,{
     const p=this.picker;
     if(!p||!p.checked.size||!LibrarySets.inLibrary(this.win))return;
     const now=LibrarySets.read(this.win),{$}=this;
+    if(!now||now.tabID!==p.plan.tabID)Leaf.fail("文献库标签页已切换，请重新选择。");
     const selected=now.all.filter(item=>p.checked.has(LibrarySets.owner(item)));
     if(selected.length!==p.checked.size||LibrarySets.signature(selected)!==
       LibrarySets.signature(p.plan.all.filter(item=>p.checked.has(LibrarySets.owner(item))))){

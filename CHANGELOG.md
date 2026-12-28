@@ -2,7 +2,16 @@
 
 [返回首页](README.md) · [下载最新版本](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest)
 
-GitHub 项目已更名为 **Better Reading for Zotero**。插件仍叫 **研笺 · Paperleaf**，1.5.1 安装包未变，已安装的用户无需操作。
+## 1.6.0 · 2026-12-28
+
+[下载安装包](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0.xpi) · [使用指南](docs/guide.md) · [测试范围](docs/development.md#测试范围)
+
+- Zotero 10 和 11 共用一个安装包，沿用插件名 **研笺 · Paperleaf** 和原有插件 ID。
+- Zotero 11 的每个文献库标签页都有研笺入口。固定标签、切换窗口或单独打开 PDF 时，侧栏使用对应的文献和对话。
+- 适配 Zotero 11 的异步登录管理器。保留原有账号记录、模型和翻译设置，支持更新密钥和切换临时保存。
+- 缩短窗口时收紧多篇问答的间距，给提问和发送按钮留出空间。
+
+升级前请保存草稿和译文，直接安装新版即可。1.5.1 在 Zotero 11 中即使已因不兼容而停用，也可以直接覆盖升级。
 
 ## 1.5.1
 

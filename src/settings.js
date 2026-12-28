@@ -37,10 +37,11 @@ Object.assign(LeafPanel.prototype,{
     on("cancel-engine",()=>this.translationConfig(false));
     on("test-engine",()=>this.testTranslation());
     on("save-engine",()=>this.saveTranslation());
-    on("delete-key",()=>{
+    on("delete-key",async()=>{
       const id=this.s.engine;
       if(!this.win.confirm("删除研笺保存的"+Translation.engines[id].name+"密钥？")) return;
-      Vault.remove("translate",id);this.translationConfig(true);this.notice("密钥已删除。");
+      await Vault.remove("translate",id);
+      if(!this.closed&&this.s.engine===id){this.translationConfig(true);this.notice("密钥已删除。");}
     });
     on("api-help",()=>Zotero.launchURL(this.s.engine==="youdaoapi"?"https://ai.youdao.com/DOCSIRMA/html/trans/api/wbfy/index.html":"https://docs.cloud.google.com/translate/docs/reference/rest/v2/translate"));
     on("preset",()=>this.changeService($("preset").value),"change");

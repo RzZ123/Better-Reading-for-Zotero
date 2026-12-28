@@ -2,8 +2,9 @@
 <h1 align="center">Better Reading for Zotero</h1>
 <p align="center">Compare papers, follow citations back to the PDF, and keep equations intact in translations and Zotero notes.</p>
 <p align="center">
-  <strong><a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.5.1/Paperleaf-1.5.1.xpi">Download v1.5.1 (.xpi)</a></strong> ·
+  <strong><a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0.xpi">Download v1.6.0 (.xpi)</a></strong> ·
   <a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest">Latest release</a> ·
+  <a href="https://zotero-chinese.com/plugins/RzZ123/Better-Reading-for-Zotero">Chinese plugin directory</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
@@ -16,13 +17,19 @@
 
 ## Install
 
-Zotero lists the plugin as **研笺 · Paperleaf**. It supports **Zotero Desktop 10.0.x** and has been tested on macOS with Zotero 10.0.11. The interface is in Simplified Chinese.
+Zotero lists the plugin as **研笺 · Paperleaf**. **The same installer works with Zotero Desktop 10 and 11.** We tested it on macOS with Zotero 10.0.11 and 11.0. The interface is in Simplified Chinese.
 
 1. Download the `.xpi` asset from [Releases](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest) and leave it intact.
 2. In Zotero, open **Tools → Plugins** and drag the file into the window. Alternatively, use the gear menu → **Install Plugin From File…**. [Zotero plugin instructions](https://www.zotero.org/support/plugins)
 3. Click the green book to the left of the library search box. The gear in the sidebar opens **模型设置** (model settings).
 
-If you already have Paperleaf 1.5.1, the project rename requires no action. For future updates, save your drafts and install the new `.xpi` from Releases.
+**Upgrading from an earlier version**
+
+Save drafts and translations you want to keep. Install the new `.xpi` over the existing plugin, even if Zotero 11 marks it as incompatible. This preserves saved settings, chats and Zotero notes. Temporary keys and active PDF connections expire during the update.
+
+**In Zotero 11**
+
+Each library tab has its own green book button. The sidebar follows the current filtered list and selection. In a window with only a PDF, click **研笺** on the reader toolbar.
 
 ## Connect a model
 
@@ -61,7 +68,7 @@ History is stored locally in `paperleaf-history.sqlite` in the Zotero profile, w
 
 ## Build and support
 
-Run `python3 build.py` with Python 3.9+ to create `build/Paperleaf-1.5.1.xpi`. Use `node --test tests/*.test.js` with Node.js 22+ to run the offline tests. The source includes the runtime dependencies.
+Run `python3 build.py` with Python 3.9+ to create `build/Paperleaf-1.6.0.xpi`. Use `node --test tests/*.test.js` with Node.js 22+ to run the offline tests. The source includes the runtime dependencies.
 
 [Illustrated guide (Chinese)](docs/guide.md) · [Data handling (Chinese)](docs/privacy.md) · [Build notes (Chinese)](docs/development.md) · [Report an issue](https://github.com/RzZ123/Better-Reading-for-Zotero/issues)
 

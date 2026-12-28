@@ -1,4 +1,4 @@
-[Better Reading for Zotero](../README.md) · [数据与隐私](privacy.md) · [安装包](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest) · [离线图解](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.5.1/Paperleaf-1.5.1-guide.zh-CN.html)
+[Better Reading for Zotero](../README.md) · [数据与隐私](privacy.md) · [安装包](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest) · [离线图解](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0-guide.zh-CN.html)
 
 # Better Reading for Zotero 使用指南
 
@@ -9,10 +9,12 @@
 ## 安装与升级
 
 1. 在电脑上打开 [最新发布](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest)，展开 **Assets**，下载文件名以 `.xpi` 结尾的附件。若浏览器试图安装扩展，右键链接并选择「链接另存为」。
-2. 在 Zotero 桌面版 10.0.x 的 **工具 → 插件** 中拖入该文件，或通过齿轮菜单的 **Install Plugin From File…** 选取它。
+2. 在 Zotero 10 或 11 桌面版的 **工具 → 插件** 中拖入该文件，或通过齿轮菜单的 **Install Plugin From File…** 选取它。
 3. 在插件列表确认 **研笺 · Paperleaf** 已启用。文献库搜索框左边会出现绿色书本和时钟。打开 PDF 后，阅读器的工具栏也有研笺入口。
 
-**升级**　先保存笔记草稿和需要保留的译文。在同一位置安装新版即可，无需先移除旧版。1.5.1 可以读取 1.3.0 起已保存的问答。旧版仅存在内存中的问答、临时密钥、未保存的输入和 PDF 连接无法随更新迁移。当前版本没有自动更新。
+**升级**　先保存笔记草稿和需要保留的译文。在同一位置安装新版即可。即使 Zotero 11 显示旧版不兼容，也请直接覆盖安装，无需先移除旧版。1.6.0 可以读取 1.3.0 起已保存的问答。旧版仅存在内存中的问答、临时密钥、未保存的输入和 PDF 连接无法随更新迁移。当前版本没有自动更新。
+
+**Zotero 11 的多标签页和多窗口**　例如，在第一个文献库标签里选两篇论文对照方法，再打开第二个文献库标签，筛选出要做综述的另一组文献。每个标签页都有自己的绿色书本。切换标签后，可先核对侧栏顶部的篇数和清单，再点「发送预览」。窗口里只有 PDF 时，用阅读器工具栏的「研笺」打开本文对话。关闭窗口前，请先保存需要保留的草稿。
 
 ## 连接模型
 
@@ -137,7 +139,7 @@ $$\mathrm{MSE} = \frac{1}{N}\sum_{i=1}^N (x_i-\hat{x}_i)^2$$
 
 ## 常见问题
 
-**已安装但没有入口**　检查版本是否为 Zotero 桌面版 10.0.x，并在插件管理器确认研笺已启用。也可以通过 **工具 → 研笺 · 阅读助手** 打开。
+**已安装但没有入口**　检查是否使用 Zotero 10 或 11 桌面版，在插件管理器确认研笺 1.6.0 或以上版本已启用。也可以通过 **工具 → 研笺 · 阅读助手** 打开。
 
 **账号已登录却没有模型**　回到模型设置刷新列表，检查是否授权了套餐用量、工作区是否允许，以及服务是否在可用范围内。必要时重新授权。账号模式不会在失败后自动切换到 API 计费。
 

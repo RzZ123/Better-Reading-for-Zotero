@@ -282,7 +282,7 @@ textarea.field{line-height:1.65;font-size:14px}
 
 
 /* Paper history and source modes */
-#leaf{container:leaf / inline-size}
+#leaf{container:leaf / size}
 #library-history{font-size:12px;padding-inline:6px;color:var(--accent)}
 #library-history[aria-pressed=true]{background:var(--tint)}
 #library-history.paused{color:var(--dim)}
@@ -496,14 +496,21 @@ button.focus-question{color:var(--accent)}
   .is-multi #bundle{padding-block:3px 5px}
 }
 @media(max-height:718px){
-  .is-multi #paper-list{max-height:clamp(65px,calc(100vh - 486px),137px)}
+  .is-multi #paper-list{max-height:clamp(65px,calc(100cqh - 427px),137px)}
   .is-multi #paper-list .doc-entry{display:flex;align-items:center;gap:5px}
   .is-multi #paper-list .doc-entry strong{flex:1}
   .is-multi #paper-list .doc-entry small{display:none}
   .is-multi #paper-list .doc-entry::after{content:attr(data-kind);color:var(--dim);font-size:11px}
   .is-multi #history{padding-block:5px}
 }
-@media(max-height:540px){
+/* The taller Zotero 11 tab strip leaves less room than the window height indicates. */
+@container leaf (max-height:590px){
+  .is-multi nav button{padding-block:6px}
+  .is-multi .paper{padding-block:5px}
+  .is-multi #chat>.bottom{padding-block:3px 5px}
+  .is-multi #material-note{margin-bottom:4px}
+}
+@container leaf (max-height:490px){
   .is-multi #chat{overflow:auto}
   .is-multi #history{min-height:92px}
   .is-multi #topic-shelf{min-height:195px}

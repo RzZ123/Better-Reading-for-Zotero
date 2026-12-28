@@ -214,11 +214,13 @@ Object.assign(LeafPanel.prototype,{
         }
         if(this.win.reader?.itemID===src.pdfID){
           if(page) await this.win.reader.navigate({pageIndex:page-1});
-        } else await Zotero.Reader.open(src.pdfID,page?{pageIndex:page-1}:null);
+        } else await Zotero.Reader.open(src.pdfID,page?{pageIndex:page-1}:null,{window:this.win});
       }else{
-        const win=Zotero.getMainWindow();
-        win.Zotero_Tabs?.select("zotero-pane");
-        await win.ZoteroPane.selectItem(src.parentID||src.id);
+        const win=this.win.ZoteroPane?this.win:Zotero.getMainWindow();
+        const pane=win.ZoteroPane;
+        // selectItem opens a library tab in reader-only Zotero 11 windows.
+        if(!pane.getLibraryView)win.Zotero_Tabs?.select("zotero-pane");
+        await pane.selectItem(src.parentID||src.id,{libraryView:pane.libraryView});
       }
     });
   },

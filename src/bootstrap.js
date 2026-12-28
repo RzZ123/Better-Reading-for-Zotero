@@ -5,6 +5,18 @@ let tabListener=null, addonID=null;
 function install(){}
 function onMainWindowLoad({window}){try{Launchers.mount(window);}catch(e){report(e);}}
 function onMainWindowUnload({window}) {Launchers.drop(window);panels.get(window)?.destroy();}
+function onLibraryViewLoad({window,libraryView}){
+  try{
+    Launchers.mount(window,libraryView);
+    const panel=panels.get(window);
+    if(libraryView.isVisible&&panel?.visible)panel.tabChanged();
+  }catch(e){report(e);}
+}
+function onLibraryViewUnload({window,libraryView}){
+  Launchers.drop(libraryView);
+  const panel=panels.get(window);
+  if(panel?.treeOwner===libraryView)panel.unlistenLibrary();
+}
 function report(error){
   Zotero.debug("Paperleaf: "+error.name+" "+(error.lineNumber||""));
 }
@@ -170,10 +182,12 @@ async function startup({id,rootURI}) {
   Zotero.Reader.registerEventListener("renderTextSelectionPopup",popup,id);
   attachOpenReaders();Launchers.start();
   tabListener=Zotero.Notifier.registerObserver({
-    notify(event,type,ids) {
+    notify(event,type,ids,extraData) {
       if (type!=="tab"||event!=="select") return;
       for (const [win,p] of panels) {
-        if (!p.visible||!win.Zotero_Tabs||!ids.includes(win.Zotero_Tabs.selectedID)) continue;
+        const tabs=win.Zotero_Tabs;
+        if(!p.visible||!tabs||!ids.includes(tabs.selectedID))continue;
+        if(tabs.isOwnTabEvent&&!tabs.isOwnTabEvent(extraData,tabs.selectedID))continue;
         p.tabChanged();
       }
     }
@@ -191,8 +205,8 @@ async function shutdown() {
   }
   readerDocs.clear();Bridge.stop();await Archive.close();
 }
-function uninstall(_data,reason) {
+async function uninstall(_data,reason) {
   if (reason===ADDON_UNINSTALL) {
-    try {Bridge.forgetAll();} catch(e) {report(e);}
+    try {await Bridge.forgetAll();} catch(e) {report(e);}
   }
 }

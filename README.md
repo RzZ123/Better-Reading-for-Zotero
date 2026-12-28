@@ -4,8 +4,9 @@
 <h1 align="center">Better Reading for Zotero</h1>
 <p align="center">用「研笺」对照多篇论文，点页码核对原文，在译文和笔记里保留公式。</p>
 <p align="center">
-  <strong><a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.5.1/Paperleaf-1.5.1.xpi">下载插件 v1.5.1（.xpi）</a></strong> ·
+  <strong><a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0.xpi">下载插件 v1.6.0（.xpi）</a></strong> ·
   <a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest">最新发布</a> ·
+  <a href="https://zotero-chinese.com/plugins/RzZ123/Better-Reading-for-Zotero">中文插件商店</a> ·
   <a href="docs/guide.md">图解指南</a> ·
   <a href="docs/privacy.md">数据与隐私</a> ·
   <a href="README.en.md">English</a>
@@ -20,13 +21,15 @@
 
 ## 安装
 
-插件在 Zotero 中显示为 **研笺 · Paperleaf**，界面为简体中文。适用于 **Zotero 桌面版 10.0.x**，已在 macOS 的 Zotero 10.0.11 验证。
+**Zotero 10 和 11 共用同一个安装包。** 插件列表中显示为 **研笺 · Paperleaf**，界面为简体中文。已在 macOS 上用 Zotero 10.0.11 和 11.0 验证。
 
-1. 下载 [Paperleaf-1.5.1.xpi](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.5.1/Paperleaf-1.5.1.xpi)，无需解压。GitHub 提供的 `Source code` 压缩包仅供开发使用。
+1. 下载 [Paperleaf-1.6.0.xpi](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0.xpi)，无需解压。GitHub 提供的 `Source code` 压缩包仅供开发使用。
 2. 在 Zotero 打开 **工具 → 插件**，将 `.xpi` 拖入窗口。也可以点右上角齿轮，选择 **Install Plugin From File…**。[Zotero 安装说明](https://www.zotero.org/support/plugins)
 3. 回到文献库，点搜索框左侧的绿色书本 **研笺**。在侧栏右上角点齿轮，打开 **模型设置**。
 
-已装研笺 1.5.1 的用户无需重新安装。更新插件前请保存草稿，再从 [Releases](https://github.com/RzZ123/Better-Reading-for-Zotero/releases) 手动安装新版。已保存的设置、问答和 Zotero 笔记会保留。
+**从旧版升级**　先保存草稿和需要保留的译文，再把新版安装包拖入插件管理器，直接覆盖旧版。即使 Zotero 11 已将旧版标为不兼容，也无需先卸载。已保存的设置、问答和 Zotero 笔记会保留。临时密钥和当前 PDF 连接会结束。
+
+**在 Zotero 11 中使用**　可以在两个文献库标签页里分别打开不同的论文组合。每个标签页都有绿色书本，切换时侧栏会跟随当前列表和选区。单独打开 PDF 窗口时，直接点阅读器工具栏的 **研笺**。
 
 ## 第一次提问
 
@@ -77,7 +80,7 @@
 
 ## 更多资料
 
-- [图解指南和常见问题](docs/guide.md) · [下载离线图解](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.5.1/Paperleaf-1.5.1-guide.zh-CN.html)
+- [图解指南和常见问题](docs/guide.md) · [下载离线图解](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0-guide.zh-CN.html)
 - [从源码构建与测试](docs/development.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/RzZ123/Better-Reading-for-Zotero/issues)
 - 反馈时请附上 Zotero 与研笺版本、系统和复现步骤。请勿上传密钥、登录链接、未公开的论文或私人对话。
 

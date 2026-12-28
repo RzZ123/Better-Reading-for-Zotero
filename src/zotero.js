@@ -13,7 +13,7 @@ const Bridge=(()=>{
     if(cfg.kind==="chatgpt") {
       if(!GPT.accounts().some(a=>a.client===cfg.client&&a.ready)) Leaf.fail("请先完成 ChatGPT 授权。");
     }else {
-      if(forget) Vault.remove("api",cfg.api);
+      if(forget) await Vault.remove("api",cfg.api);
       else {
         const value=secret||keyFor(cfg.api);
         if(value) await Vault.put("api",cfg.api,value,remember);
@@ -93,8 +93,10 @@ const Bridge=(()=>{
     return Array.from(selected.values());
   }
   function selection(win) {
-    if(win.ZoteroPane&&win.Zotero_Tabs?.selectedID==="zotero-pane"){
-      const items=uniqueItems(win.ZoteroPane.getSelectedItems());
+    if(LibrarySets.inLibrary(win)){
+      const view=LibrarySets.activeView(win);
+      if(!view)return null;
+      const items=uniqueItems(view.itemsView?.getSelectedItems?.()??view.getSelectedItems?.());
       return items.length>1?items:items[0]||selected(win);
     }
     return selected(win);
@@ -102,8 +104,8 @@ const Bridge=(()=>{
   function selected(win) {
     const reader=win.reader || (win.Zotero_Tabs && Zotero.Reader.getByTabID(win.Zotero_Tabs.selectedID));
     if (reader?.itemID) return Zotero.Items.get(reader.itemID);
-    if (win.Zotero_Tabs && win.Zotero_Tabs.selectedID!=="zotero-pane") return null;
-    const items=win.ZoteroPane?.getSelectedItems() || [];
+    const view=LibrarySets.activeView(win);
+    const items=view?.itemsView?.getSelectedItems?.()??view?.getSelectedItems?.()??[];
     return items.length===1 ? items[0] : null;
   }
   async function paperFor(item) {
@@ -248,8 +250,8 @@ const Bridge=(()=>{
     Components.classes["@mozilla.org/widget/clipboardhelper;1"]
       .getService(Components.interfaces.nsIClipboardHelper).copyString(text);
   }
-  function forgetAll(){
-    Vault.clear();
+  async function forgetAll(){
+    await Vault.clear();
     Services.prefs.deleteBranch("extensions.paperleaf.");
   }
   function stop(){

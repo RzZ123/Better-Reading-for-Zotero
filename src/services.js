@@ -1,47 +1,105 @@
 // The only credential store used by Paperleaf. Realms deliberately never overlap.
 const Vault = (() => {
   const host="chrome://paperleaf";
-  const realms={api:"Paperleaf · Chat Completions", translate:"Paperleaf · Translation", gpt:"Paperleaf · ChatGPT"};
+  const realms={api:"Paperleaf · Chat Completions",translate:"Paperleaf · Translation",gpt:"Paperleaf · ChatGPT"};
   const memory=new Map();
   const id=(domain,user)=>domain+"\n"+user;
+  // Zotero 11 still exposes findLogins(), but calling it throws. Keep an
+  // in-memory view for synchronous UI and route checks, populated on first use.
+  const asyncOnly=()=>typeof Services.logins.modifyLoginAsync==="function";
+  let saved=null,loading=null,writes=Promise.resolve();
+  const locked=()=>Leaf.fail("请解锁 Zotero 登录管理器后重试。");
+  function realm(domain){
+    if(!Object.hasOwn(realms,domain))Leaf.fail("无效的凭据类型。");
+    return realms[domain];
+  }
+  async function ready(){
+    if(!asyncOnly()||saved)return;
+    if(!loading){
+      const pending=Promise.all(Object.keys(realms).map(async domain=>{
+        const rows=await Services.logins.searchLoginsAsync({origin:host,httpRealm:realm(domain)});
+        return [domain,rows];
+      }));
+      loading=pending;
+      try{
+        const values=await pending;
+        if(loading===pending)saved=new Map(values);
+      }catch{locked();}
+      finally{if(loading===pending)loading=null;}
+    }else{
+      try{await loading;}catch{locked();}
+    }
+  }
   function entries(domain) {
-    if (!realms[domain]) Leaf.fail("无效的凭据类型。");
-    try {return Services.logins.findLogins(host,null,realms[domain]);}
-    catch {Leaf.fail("请解锁 Zotero 登录管理器后重试。");}
+    const name=realm(domain);
+    if(asyncOnly())return saved?.get(domain)??locked();
+    try{return Services.logins.findLogins(host,null,name);}
+    catch{locked();}
   }
-  function find(domain,user) {return entries(domain).find(l=>l.username===user);}
-  function get(domain,user) {return memory.get(id(domain,user)) ?? find(domain,user)?.password ?? "";}
-  function state(domain,user) {
-    if (memory.has(id(domain,user))) return "本次运行有效";
-    return find(domain,user) ? "已保存，留空不变" : "";
+  function find(domain,user){return entries(domain).find(l=>l.username===user);}
+  function get(domain,user){return memory.get(id(domain,user))??find(domain,user)?.password??"";}
+  function state(domain,user){
+    if(memory.has(id(domain,user)))return "本次运行有效";
+    return find(domain,user)?"已保存，留空不变":"";
   }
-  function remove(domain,user) {
-    const old=find(domain,user);
-    try {if(old) Services.logins.removeLogin(old);}
-    catch {Leaf.fail("无法删除凭据。请解锁 Zotero 登录管理器后重试。");}
-    memory.delete(id(domain,user));
+  // Serialize writes across panels. A failed write must not replace a working credential.
+  function write(fn){
+    const result=writes.then(ready).then(fn);
+    writes=result.catch(()=>{});
+    return result;
   }
-  async function put(domain,user,value,remember=true) {
-    if (!value || /[\r\n\0]/.test(value)) Leaf.fail("凭据格式无效，请重新填写。");
-    if (!remember) {
-      remove(domain,user); memory.set(id(domain,user),value); return;
-    }
-    const old=find(domain,user);
-    try {
-      const entry=Components.classes["@mozilla.org/login-manager/loginInfo;1"].createInstance(Components.interfaces.nsILoginInfo);
-      entry.init(host,null,realms[domain],user,value,"","");
-      if(old) Services.logins.modifyLogin(old,entry);
-      else await Services.logins.addLoginAsync(entry);
+  async function erase(domain,old){
+    if(!old)return;
+    const rows=saved?.get(domain);
+    try{
+      if(asyncOnly()){
+        await Services.logins.removeLoginAsync(old);
+        rows.splice(rows.indexOf(old),1);
+      }else Services.logins.removeLogin(old);
+    }catch{Leaf.fail("无法删除凭据。请解锁 Zotero 登录管理器后重试。");}
+  }
+  function remove(domain,user){
+    return write(async()=>{
+      await erase(domain,find(domain,user));
       memory.delete(id(domain,user));
-    } catch {Leaf.fail("凭据保存失败，请确认 Zotero 登录管理器已解锁。");}
+    });
   }
-  function clear() {
-    memory.clear();
-    for(const domain of Object.keys(realms)) {
-      for(const entry of entries(domain)) Services.logins.removeLogin(entry);
-    }
+  async function put(domain,user,value,remember=true){
+    if(!value||/[\r\n\0]/.test(value))Leaf.fail("凭据格式无效，请重新填写。");
+    return write(async()=>{
+      const old=find(domain,user);
+      if(!remember){
+        await erase(domain,old);
+        memory.set(id(domain,user),value);
+        return;
+      }
+      const rows=saved?.get(domain);
+      try{
+        const entry=Components.classes["@mozilla.org/login-manager/loginInfo;1"].createInstance(Components.interfaces.nsILoginInfo);
+        entry.init(host,null,realm(domain),user,value,"","");
+        if(old){
+          if(asyncOnly()){
+            await Services.logins.modifyLoginAsync(old,entry);
+            rows[rows.indexOf(old)]=entry;
+          }else Services.logins.modifyLogin(old,entry);
+        }else{
+          const stored=await Services.logins.addLoginAsync(entry);
+          rows?.push(stored||entry);
+        }
+        memory.delete(id(domain,user));
+      }catch{Leaf.fail("凭据保存失败，请确认 Zotero 登录管理器已解锁。");}
+    });
   }
-  return {get,put,state,remove,clear,reset:()=>memory.clear(),list:domain=>entries(domain).map(l=>l.username)};
+  function clear(){
+    return write(async()=>{
+      memory.clear();
+      for(const domain of Object.keys(realms)){
+        for(const entry of [...entries(domain)])await erase(domain,entry);
+      }
+    });
+  }
+  function reset(){memory.clear();saved=null;loading=null;}
+  return {ready,get,put,state,remove,clear,reset,list:domain=>entries(domain).map(l=>l.username)};
 })();
 
 // Requests never follow redirects, include browser cookies, or surface remote error bodies.

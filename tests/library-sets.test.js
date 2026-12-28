@@ -162,3 +162,64 @@ test("手动打开 PDF 或使用旧话题的跳转标记时，进入本文对话
   const results=await Promise.all([enterPDF(true),enterPDF(true,"old"),enterPDF(false)]);
   for(const r of results)assert.equal(r.event,"opened");
 });
+
+function tabFixture(){
+  const a=new Set(),b=new Set();
+  const make=(tabID,visible,selected,listeners)=>({
+    tabID,loaded:true,
+    itemsView:{
+      getSortedItems:()=>visible,getSelectedItems:()=>selected,
+      onSelect:{addListener:f=>listeners.add(f),removeListener:f=>listeners.delete(f)}
+    }
+  });
+  const first=make("zotero-pane",four,[four[0]],a);
+  const next=make("tab-B",rows.slice(3,7),rows.slice(4,6),b);
+  const views=new Map([first,next].map(v=>[v.tabID,v]));
+  const window={
+    Zotero_Tabs:{selectedID:"tab-B",selectedIsLibrary:true,selectedIndex:0},
+    ZoteroPane:{getLibraryView:id=>views.get(id),libraryView:first,itemsView:first.itemsView,
+      getSortedItems(){assert.fail("read from the first view");},
+      getSelectedItems(){assert.fail("read from the first view");}}
+  };
+  return {window,first,next,a,b};
+}
+test("Zotero 11 置顶的第二个文献库只读本标签的筛选结果和选择",()=>{
+  const {window}=tabFixture();
+  const pick=L.read(window);
+  assert.equal(pick.tabID,"tab-B");
+  assert.deepEqual(pick.items,rows.slice(4,6));
+  assert.deepEqual(pick.all,rows.slice(3,7));
+  assert.equal(L.detail(pick).tabID,"tab-B");
+  window.Zotero_Tabs.selectedID="zotero-pane";
+  assert.deepEqual(L.read(window).items,four);
+});
+test("Zotero 11 正在加载的标签、纯阅读器窗口均不借用旧文献库",()=>{
+  const {window,next}=tabFixture();
+  next.loaded=false;
+  assert(L.inLibrary(window));assert.equal(L.read(window),null);
+  window.Zotero_Tabs.selectedID="unloaded";
+  assert.equal(L.read(window),null);
+  window.Zotero_Tabs.selectedIsLibrary=false;
+  window.ZoteroPane.libraryView=null;
+  assert(!L.inLibrary(window));assert.equal(L.read(window),null);
+  window.Zotero_Tabs.selectedID="zotero-pane";
+  assert(!L.inLibrary(window));
+});
+test("Zotero 11 切换至另一标签、阅读器及重新加载时解绑原列表",()=>{
+  const {Panel}=system(),p=new Panel(),{window,first,next,a,b}=tabFixture();
+  p.win=window;p.scheduleLibrary=()=>{};
+  p.listenLibrary();p.listenLibrary();assert.equal(p.treeOwner,next);
+  assert.deepEqual([a.size,b.size],[0,1]);
+  window.Zotero_Tabs.selectedID=first.tabID;p.listenLibrary();
+  assert.deepEqual([a.size,b.size],[1,0]);
+  window.Zotero_Tabs.selectedIsLibrary=false;p.listenLibrary();
+  assert.deepEqual([a.size,b.size],[0,0]);
+  window.Zotero_Tabs.selectedIsLibrary=true;p.listenLibrary();p.unlistenLibrary();
+  assert.deepEqual([a.size,b.size],[0,0]);
+});
+test("Zotero 11 不把上个标签页的勾选应用到另一个标签",async()=>{
+  const {Panel}=system(),p=new Panel(),{window,first}=tabFixture();
+  p.win=window;p.picker={checked:new Set([5,6]),plan:L.read(window)};
+  window.Zotero_Tabs.selectedID=first.tabID;
+  await assert.rejects(p.applyPicker(),/标签页已切换/);
+});

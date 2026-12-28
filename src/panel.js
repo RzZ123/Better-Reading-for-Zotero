@@ -71,7 +71,7 @@ class LeafPanel {
     $("brand").append(this.doc.importNode(mark.documentElement,true));
     for (const btn of root.querySelectorAll("[data-icon]")) btn.prepend(glyph(this.doc,btn.dataset.icon));
     this.layout=()=>{
-      const narrow=win.innerWidth<(win.Zotero_Tabs?.selectedID==="zotero-pane"?1250:1000);
+      const narrow=win.innerWidth<(LibrarySets.inLibrary(win)?1250:1000);
       const style=this.host.style;
       style.width=Math.min(Math.max(325,this.width),Math.min(640,win.innerWidth-36))+"px";
       style.position=narrow ? "fixed" : "relative";
@@ -192,10 +192,13 @@ class LeafPanel {
     }
     this.translationConfig(false);
     this.closePreview();
-    const ticket=++this.loadId;
+    const ticket=++this.loadId,tabID=this.win.Zotero_Tabs?.selectedID;
+    const current=()=>!this.closed&&ticket===this.loadId&&tabID===this.win.Zotero_Tabs?.selectedID;
+    await Vault.ready();
+    if(!current())return;
     const sameGroup=action==="fresh"||action==="switch";
-    const paper=sameGroup?Topics.clone(item):await Reading.resolve(item,()=>!this.closed&&ticket===this.loadId);
-    if(this.closed||ticket!==this.loadId)return;
+    const paper=sameGroup?Topics.clone(item):await Reading.resolve(item,current);
+    if(!current())return;
     if(library&&!LibrarySets.inLibrary(this.win))return;
     if(library&&Array.isArray(item)&&(!paper?.multi||paper.docs.length!==item.length)){
       Leaf.fail("部分文献已经变化，请在当前列表重新选择。");
@@ -207,7 +210,7 @@ class LeafPanel {
       try{records=await Archive.recent(scope);}
       catch{warning="本机历史暂时无法读取。已保留原记录，请检查磁盘空间与权限。";}
     }
-    if(this.closed||ticket!==this.loadId)return;
+    if(!current())return;
     records=Topics.merge(this,scope,records);
     if(expected&&!records.some(row=>row.id===expected.id))Leaf.fail("这条对话已移除，请重新打开历史。");
     const last=this.lastTopics.get(scope);
@@ -222,7 +225,7 @@ class LeafPanel {
         try{await Archive.restore(target,true);}
         catch{warning="本机问答暂时无法读取。请先核对历史，或另开新对话。";}
       }
-      if(this.closed||ticket!==this.loadId)return;
+      if(!current())return;
       this.states.set(topic,target);
     }else if(paper?.multi)Archive.order(paper,target.paper.docs);
     if(library&&!LibrarySets.inLibrary(this.win))return;
@@ -235,7 +238,9 @@ class LeafPanel {
     if(!sameGroup){
       this.libraryContext=library||null;
       if(!library&&LibrarySets.inLibrary(this.win)&&paper){
-        this.libraryContext=LibrarySets.detail(LibrarySets.read(this.win),true);
+        const plan=LibrarySets.read(this.win);
+        if(!plan)return;
+        this.libraryContext=LibrarySets.detail(plan,true);
         this.libraryContext.origin=action==="resume"?"历史组合":"所选文献";
       }
     }
@@ -483,7 +488,7 @@ class LeafPanel {
   destroy() {
     if (this.closed) return;
     this.closed=true;this.previewData=null;
-    clearTimeout(this.timer);this.unlistenLibrary();this.stopSettings();this.engineJob?.cancel();
+    clearTimeout(this.timer);clearTimeout(this.coverTimer);clearTimeout(this.readerTimer);this.unlistenLibrary();this.stopSettings();this.engineJob?.cancel();
     for(const state of this.states.values()){state.job?.cancel();LivePDF.release(state);}
     this.topicVersion++;this.states.clear();this.lastTopics.clear();this.win.removeEventListener("resize",this.layout);
     this.win.removeEventListener("unload",this.onUnload);
