@@ -4,7 +4,7 @@
 <h1 align="center">Better Reading for Zotero</h1>
 <p align="center">用「研笺」对照多篇论文，点页码核对原文，在译文和笔记里保留公式。</p>
 <p align="center">
-  <strong><a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0.xpi">下载插件 v1.6.0（.xpi）</a></strong> ·
+  <strong><a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.7.3/Paperleaf-1.7.3.xpi">下载研笺 1.7.3（.xpi）</a></strong> ·
   <a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest">最新发布</a> ·
   <a href="https://zotero-chinese.com/plugins/RzZ123/Better-Reading-for-Zotero">中文插件商店</a> ·
   <a href="docs/guide.md">图解指南</a> ·
@@ -19,11 +19,13 @@
 </p>
 <p align="center"><sub>多篇对照 · 公式翻译 · 双语笔记　|　点击查看大图。截图来自示例文库，使用模拟回答。</sub></p>
 
+**1.7.3 新功能**　拖选问题或回答中的一段文字，点 [复制选中](docs/guide.md#复制部分问答)。ChatGPT 开始回答后不再倒计时。连接中断时，可以保留已收到的文字，在支持的会话中点 [接着写](docs/guide.md#回答很慢或中途断开)。
+
 ## 安装
 
-**Zotero 10 和 11 共用同一个安装包。** 插件列表中显示为 **研笺 · Paperleaf**，界面为简体中文。已在 macOS 上用 Zotero 10.0.11 和 11.0 验证。
+**Zotero 10 和 11 共用同一个安装包。** 插件列表中显示为 **研笺 · Paperleaf**，界面为简体中文。[查看兼容性与测试范围](docs/development.md#测试范围)
 
-1. 下载 [Paperleaf-1.6.0.xpi](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0.xpi)，无需解压。GitHub 提供的 `Source code` 压缩包仅供开发使用。
+1. 下载 [Paperleaf-1.7.3.xpi](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.7.3/Paperleaf-1.7.3.xpi)，保留原扩展名，无需解压。GitHub 上的 `Source code` 压缩包供开发者使用。
 2. 在 Zotero 打开 **工具 → 插件**，将 `.xpi` 拖入窗口。也可以点右上角齿轮，选择 **Install Plugin From File…**。[Zotero 安装说明](https://www.zotero.org/support/plugins)
 3. 回到文献库，点搜索框左侧的绿色书本 **研笺**。在侧栏右上角点齿轮，打开 **模型设置**。
 
@@ -50,6 +52,23 @@
 > 这两篇论文的实验结果可以直接比较吗？请按论文列出数据集、样本量、评价指标和对应页码。原文没有给出的信息标为「未报告」，最后说明哪些差异会影响比较。
 
 回答中的 **A · 第 2 页** 等链接可以打开对应 PDF，方便核对证据。页码按 PDF 实际顺序计算。模型可能误读原文，引用和数值请逐项核对。
+
+## 只复制一段回答
+
+在问题或回答里拖选需要的文字，点浮出的 **复制选中**，也可以按 **⌘C** 或 **Ctrl+C**。公式会保留成可编辑的 LaTeX。需要 Markdown 片段时，先点 **源码** 再拖选。取消选区后，点回答下方的 **复制** 可取整条回答。
+
+[查看操作示例](docs/guide.md#复制部分问答) · [查看截图](docs/images/copy-selection.png)
+
+## 长论文和连续提问
+
+- 在聊天框按 **Enter** 发送，按 **Shift + Enter** 换行。需要核对文献或首次上传 PDF 时，Enter 先打开预览。
+- 在输入框下方点 **上下文**。试用 **长文** 档可以把原文上限调到 12 万字符，历史最多带 12 轮。也可分别选择，最高 48 万字符和 24 轮。多篇共用原文上限。实际能接收多少取决于模型。
+- ChatGPT 问答只在首段正文出现前等待，最长 10 分钟。开始回答后，研笺不再限制时长。断线或点 **停止回答** 时，已收到的文字标记为 **未完成**。可以点 **接着写**，核对续写提示后再发送。
+- 回答过程中可以点 **新对话**。原回答在后台继续，点 **本文对话** 或 **本组对话** 可切回查看。新话题不继承旧问题或 PDF 连接。
+- 如需检查原图，选择 **PDF 会话**，确认前核对文件大小和页数。预览中的附加文字字符数不含 PDF。长连接建不起来时，可选择 **仅这次发送 PDF**，仍会发送完整附件。
+- PDF 太大或模型不接收时，点 **预览文字**，确认页码、选段与问题后再发。要看图，可在 ChatGPT 首次文件预览中选择 **降低图片细节**。这会降低图像用量，上传的仍是完整文件。
+
+[查看上下文设置](docs/images/context.png) · [查看 PDF 发送选项](docs/images/pdf-options.png) · [排查文件拒收](docs/guide.md#长文与-pdf-拒收)
 
 ## 重启后接着问
 
@@ -80,7 +99,7 @@
 
 ## 更多资料
 
-- [图解指南和常见问题](docs/guide.md) · [下载离线图解](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0-guide.zh-CN.html)
+- [图解指南和常见问题](docs/guide.md) · [下载离线中文指南](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.7.3/Paperleaf-1.7.3-guide.zh-CN.html) · [数据与隐私](docs/privacy.md)
 - [从源码构建与测试](docs/development.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/RzZ123/Better-Reading-for-Zotero/issues)
 - 反馈时请附上 Zotero 与研笺版本、系统和复现步骤。请勿上传密钥、登录链接、未公开的论文或私人对话。
 

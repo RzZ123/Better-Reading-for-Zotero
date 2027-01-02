@@ -78,6 +78,7 @@ const Archive=(()=>{
   function entry(t){
     const source=src=>({...record(src),kind:src.kind,pages:Array.from(src.pages||[])});
     return {question:t.question,answer:t.answer,time:t.time,label:t.label,effort:t.effort,model:t.model,
+      ...(t.interrupted?{interrupted:true}:{}),
       channel:t.channel,provider:t.provider,coverage:t.coverage?{scanned:t.coverage.scanned,used:t.coverage.used,history:t.coverage.history}:undefined,signature:typeof t.signature==="string"?t.signature:undefined,
       sources:t.sources.map(source),cited:(t.cited||t.sources).map(source),pdfMode:t.pdfMode||false};
   }
@@ -95,6 +96,7 @@ const Archive=(()=>{
   }
   function binding(s) {
     return {scope:s.scope,included:Array.from(s.included),follow:!!s.follow,
+      ...(s.turns.at(-1)?.interrupted?{interrupted:true}:{}),
       method:s.method==="api"?"api":s.method==="live"?"live":"local",lastChannel:s.turns.at(-1)?.channel||"",
       provider:s.turns.at(-1)?.provider||"",selection:!!(s.resumeSelection||s.scope==="selection")};
   }
@@ -172,7 +174,7 @@ const Archive=(()=>{
     return run(async db=>{
       const extra=paper?
         ",(SELECT entry FROM turns WHERE chat=c.id ORDER BY seq LIMIT 1) AS first_entry,(SELECT entry FROM turns WHERE chat=c.id ORDER BY seq DESC LIMIT 1) AS last_entry":"";
-      const query="SELECT c.id,c.docs,c.modified,c.last,t.paper,t.title,(SELECT COUNT(*) FROM turns WHERE chat=c.id) AS count"+
+      const query="SELECT c.id,c.docs,c.state,c.modified,c.last,t.paper,t.title,(SELECT COUNT(*) FROM turns WHERE chat=c.id) AS count"+
         extra+" FROM chats c JOIN topics t ON t.chat=c.id"+(paper?" WHERE t.paper=:paper":"")+" ORDER BY c.modified DESC,c.rowid DESC";
       const rows=await db.execute(query,paper?{paper}:null);
       return rows.map(row=>{
@@ -180,6 +182,7 @@ const Archive=(()=>{
         const first=paper?json(get("first_entry"),null):null;
         const last=paper?json(get("last_entry"),null):null;
         return {id:get("id"),paper:get("paper"),title:get("title")||"",docs:json(get("docs"),[]),
+          interrupted:!!(last?.interrupted||json(get("state"),{})?.interrupted),
           time:get("modified"),question:get("last"),count:get("count"),
           first:first?.question?.slice(0,180)||"",answer:last?.answer?.slice(0,260)||"",model:last?.model||"",
           used:Array.isArray(last?.sources)?last.sources.filter(Boolean).map(docId):[]};
@@ -214,7 +217,7 @@ const Archive=(()=>{
         for(const row of rows){
           before=row.getResultByName("seq");
           const t=json(row.getResultByName("entry"),null);
-          if(t&&t.channel===channel&&typeof t.answer==="string"&&typeof t.question==="string"){
+          if(t&&!t.interrupted&&t.channel===channel&&typeof t.answer==="string"&&typeof t.question==="string"){
             visitor({...t,seq:before});
           }
         }

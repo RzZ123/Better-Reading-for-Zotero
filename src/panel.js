@@ -91,12 +91,17 @@ class LeafPanel {
     grip.addEventListener("lostpointercapture",()=>Services.prefs.setIntPref("extensions.paperleaf.width",Math.round(this.width)));
     this.onUnload=()=>this.destroy();
     win.addEventListener("unload",this.onUnload,{once:true});
+    this.chatCopy=ChatCopy.bind(this);
     this.bind();
     this.bindServices();this.bindWorkspace();this.bindLibrary();this.bindTopics();this.bindLibrarySets();this.archiveSetting();
   }
   bind() {
     const {$,root}=this;
     const on=(id,fn,event="click")=>$(id).addEventListener(event,e=>this.safely(()=>fn(e)));
+    let composing=false;
+    root.addEventListener("compositionstart",()=>{composing=true;});
+    root.addEventListener("compositionend",()=>{composing=false;});
+    root.addEventListener("focusout",()=>{composing=false;});
     root.addEventListener("keydown",e=>{
       if (!$("welcome").hidden) {
         if(e.key==="Escape") {e.preventDefault();e.stopPropagation();$("welcome-ok").click();}
@@ -116,25 +121,36 @@ class LeafPanel {
         else this.hide();
         e.stopPropagation();
       }
-      if ((e.metaKey||e.ctrlKey)&&e.key==="Enter"&&!e.isComposing) {
-        e.preventDefault(); e.stopPropagation();
-        if (this.setup||this.previewData) return;
-        if (e.target===$("ask")) this.safely(()=>this.ask());
-        if (e.target===$("original")) this.safely(()=>this.translate());
-      }
+      if(e.key!=="Enter"||e.defaultPrevented||e.isComposing||e.keyCode===229||composing)return;
+      const chat=e.target===$("ask"),translate=e.target===$("original")&&(e.metaKey||e.ctrlKey);
+      if(!chat&&!translate)return;
+      e.stopPropagation();
+      if(e.shiftKey||e.altKey)return;
+      e.preventDefault();
+      if(e.repeat||!this.s||this.s.job||this.setup||this.previewData||this.archiving||this.picker)return;
+      if(chat&&this.s.tab==="chat"&&!this.s.choosing)this.safely(()=>this.ask());
+      if(translate&&this.s.tab==="translate")this.safely(()=>this.translate());
     });
     on("close",()=>this.hide());
     on("rebind",()=>LibrarySets.inLibrary(this.win)?this.openLibrary():this.open(Bridge.selection(this.win)));
     on("settings",()=>this.configure(!this.setup));
     on("setup-btn",()=>this.configure(true));
     on("model",()=>this.configure(true));
+    this.bindContext();
+    on("context-open",()=>this.configure(true,true));
     on("back",()=>this.configure(false));
     on("dismiss",()=>this.notice(""));
     for (const tab of root.querySelectorAll("[data-tab]")) tab.onclick=()=>this.tab(tab.dataset.tab);
     for (const btn of root.querySelectorAll("[data-prompt]")) {
       btn.onclick=()=>{this.s.question=$("ask").value=btn.dataset.prompt;$("ask").focus();};
     }
-    on("ask",()=>{this.s.question=$("ask").value;},"input");
+    on("ask",()=>{
+      const s=this.s;s.question=$("ask").value;
+      if(s.failed&&s.failed.question!==Leaf.clean(s.question)){
+        s.failed=null;if(this.failedState===s)this.notice("");
+        this.topicChanged(s);
+      }
+    },"input");
     on("scope",()=>{this.s.scope=$("scope").value;if(this.s.paper?.multi)this.s.changedPapers=true;this.s.method="local";this.s.resumeSelection=false;this.s.follow=false;this.updateScope();this.drawPapers();this.updateControls();},"change");
     on("unquote",()=>{this.s.scope=this.s.paper?.pdfID?"paper":"abstract";this.s.follow=false;this.updateScope();this.updateControls();});
     on("send",()=>this.s.job?.type==="chat" ? this.stop() : this.ask());
@@ -175,7 +191,7 @@ class LeafPanel {
   notice(message,bad=false) {
     const {$}=this;
     clearTimeout(this.timer);
-    $("notice-usage").hidden=true;
+    $("notice-usage").hidden=true;$("notice-recover").hidden=true;this.failedState=null;
     $("feedback").textContent=message;
     $("notice").dataset.fail=String(bad);
     $("notice").hidden=!message;
@@ -192,6 +208,9 @@ class LeafPanel {
     }
     this.translationConfig(false);
     this.closePreview();
+    const origin=this.s;
+    const fork=action==="fresh"&&origin?.job?.type==="chat"&&item?.multi
+      ?{used:new Set(Reading.active(origin).map(Archive.docId)),scope:origin.scope}:null;
     const ticket=++this.loadId,tabID=this.win.Zotero_Tabs?.selectedID;
     const current=()=>!this.closed&&ticket===this.loadId&&tabID===this.win.Zotero_Tabs?.selectedID;
     await Vault.ready();
@@ -211,15 +230,23 @@ class LeafPanel {
       catch{warning="本机历史暂时无法读取。已保留原记录，请检查磁盘空间与权限。";}
     }
     if(!current())return;
+    if(origin&&origin.scopeID===scope&&sameGroup&&!origin.job&&!origin.turns.length&&origin.question.trim())origin.parked=Date.now();
     records=Topics.merge(this,scope,records);
     if(expected&&!records.some(row=>row.id===expected.id))Leaf.fail("这条对话已移除，请重新打开历史。");
     const last=this.lastTopics.get(scope);
-    const topic=action==="fresh"?Archive.newID(paper):expected?.id||
+    let topic=action==="fresh"?Archive.newID(paper):expected?.id||
       (last&&this.states.has(last)?last:null)||records[0]?.id||scope;
+    // A new selection must not cancel a running answer or replace its sources.
+    if(selection?.text&&action!=="notes"&&this.states.get(topic)?.job?.type==="chat")topic=Archive.newID(paper);
     let target=this.states.get(topic);
     if(!target){
       if(paper?.multi&&records.length)Archive.order(paper,records[0].docs);
       target=newState(paper);
+      if(fork){
+        // Carry only the checked papers, never the old conversation or PDF connection.
+        target.included=new Set(paper.docs.filter(d=>fork.used.has(Archive.docId(d))).map(d=>d.code));
+        target.scope=fork.scope;target.changedPapers=true;
+      }
       target.scopeID=scope;target.topic=topic;target.topicName="";
       if(records.some(row=>row.id===topic)){
         try{await Archive.restore(target,true);}
@@ -251,7 +278,7 @@ class LeafPanel {
     this.topicVersion++;this.topicData=records;this.topicSearch=null;
     this.$("topic-search").value="";
     const landing=Topics.landing(paper,action,selection);
-    s.choosing=!!(landing&&records.length&&!s.job);
+    s.choosing=!!(landing&&records.length&&!Topics.locked(s));
     s.groupLanding=!!(s.choosing&&paper.multi);
     s.memberList=false;
     if(paper?.multi&&action==="switch")s.lastShown=null;
@@ -259,8 +286,8 @@ class LeafPanel {
     if(this.setup)this.configure(false);
     this.visible=true;this.host.style.display="block";this.layout();
     if (selection?.text) {
-      if (s.job) {this.stop();s.job=null;}
-      s.selection=selection;s.follow=false;s.method="local";s.resumeSelection=false;
+      if(s.job?.type==="translate"){this.stop();s.job=null;}
+      if(!s.job){s.selection=selection;s.follow=false;s.method="local";s.resumeSelection=false;}
       if (action==="translate"||action==="choose") {
         Object.assign(s,Translation.settings());
         s.original=selection.text; s.originPage=selection.page; s.translated="";s.tab="translate";
@@ -297,11 +324,12 @@ class LeafPanel {
     $("note-dest").textContent=!p ? "选择文献后可保存笔记" : p.multi?"综合笔记 · 保存到「我的文库」的独立笔记" :
       (p.group ? "群组文库 · " : "")+(p.parentID?"保存为这篇文献的子笔记":"独立 PDF 将保存为独立笔记，附原文链接");
     this.syncEngine();
-    $("hint").textContent=(Zotero.isMac?"⌘":"Ctrl")+" + Enter 发送";
+    $("hint").textContent="Enter 发送 · ⇧ Enter 换行";
     this.updateModel(); this.updateScope(); this.drawPapers(); this.drawTranslation(); this.updateNote();
     this.tab(s.tab);
   }
   tab(tab) {
+    if(tab!=="chat")this.chatCopy.reset();
     if(tab!=="translate") this.translationConfig(false);
     else if(!this.s.job) {
       const current=Translation.settings();
@@ -320,7 +348,7 @@ class LeafPanel {
     }
     this.notice("");
     this.updateModel();
-    if(tab==="chat"){this.drawPapers();this.drawTurns();}
+    if(tab==="chat"){this.drawPapers();this.drawTurns();this.showAskError(this.s);}
     if(tab==="notes") this.notePreview(this.s.showNote);
     this.updateControls();
   }
@@ -330,6 +358,8 @@ class LeafPanel {
     $("model").textContent=cfg?(using?"ChatGPT 套餐 · ":"")+cfg.model:"连接模型";
     $("model").title=cfg?(using?"使用 ChatGPT 套餐 · "+cfg.model:cfg.api):"打开模型设置";
     $("setup").hidden=!!cfg || this.s.tab!=="chat";
+    $("context-open").hidden=!cfg;
+    $("context-open").title="原文上限 "+(cfg?.limit||24000).toLocaleString("en-US")+" 字符 · "+(cfg?.depth?cfg.depth+" 轮":"默认轮数")+" · 点击调整";
     $("manage-chat").hidden=!using;$("hint").hidden=using;
     this.routeInfo();this.syncQuickEffort();this.updateSending();
   }
@@ -359,7 +389,7 @@ class LeafPanel {
     const busy=s.job?.type;
     const translating=busy==="translate", chatting=busy==="chat";
     $("send").disabled=translating;
-    $("send").title=chatting?"停止回答":"发送问题（⌘ / Ctrl + Enter）";
+    $("send").title=chatting?"停止回答":"Enter 发送，Shift + Enter 换行";
     $("send").setAttribute("aria-label",chatting?"停止回答":"发送问题");
     label($("send"),chatting?"stop":"send");
     $("go-translate").disabled=chatting;
@@ -480,6 +510,7 @@ class LeafPanel {
     } finally {s.saving=false;if (s===this.s && !this.closed) this.updateNote();}
   }
   hide() {
+    this.chatCopy.reset();
     this.translationConfig(false);
     this.closeArchive();this.closePreview();this.visible=false; this.loadId++;
     if(this.setup) this.configure(false);
@@ -487,7 +518,7 @@ class LeafPanel {
   }
   destroy() {
     if (this.closed) return;
-    this.closed=true;this.previewData=null;
+    this.closed=true;this.previewData=null;this.chatCopy.destroy();
     clearTimeout(this.timer);clearTimeout(this.coverTimer);clearTimeout(this.readerTimer);this.unlistenLibrary();this.stopSettings();this.engineJob?.cancel();
     for(const state of this.states.values()){state.job?.cancel();LivePDF.release(state);}
     this.topicVersion++;this.states.clear();this.lastTopics.clear();this.win.removeEventListener("resize",this.layout);

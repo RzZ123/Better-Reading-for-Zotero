@@ -218,3 +218,152 @@ test("retained context stays bounded and does not split supplementary characters
     assert(!/[\uD800-\uDBFF]$/.test(t.answer+t.question));assert(!/[\uD800-\uDBFF]$/.test(t.answer));
   }
 });
+
+test("扩展原文预算覆盖首次和追问，仍对多篇组合共用总额",async()=>{
+  const {R,A,Bridge}=fixture();
+  const long=Array.from({length:300},(_,n)=>({page:n+1,text:"Study result "+(n+1)+"."+" Data ".repeat(300)}));
+  Bridge.textOf=async()=>long;
+  for(const s of [state(),group()]){
+    const route=A.route(s,cfg);
+    for(const limit of [120000,240000,480000]){
+      const large={...cfg,limit,depth:12};
+      assert.equal(A.route(s,large),route);
+      for(const follow of [false,true]){
+        s.turns=follow?[turn(route,1)]:[];
+        const p=await R.packet(null,s,large,"通读整篇全文并梳理各章要点",job);
+        assert(p.size<=limit&&p.size>limit*.95,p.size+" / "+limit);
+        assert.equal(p.count,follow?1:0);
+        assert.equal(p.brief.reduce((n,b)=>n+b.size,0),p.size);
+        if(s.paper.multi)assert(p.brief.every(b=>b.size<=limit/2&&b.size>limit*.45));
+        assert.doesNotMatch(JSON.stringify(p.messages),/input_file|file_id|file_data/);
+      }
+    }
+    const prior=await R.packet(null,s,cfg,"请总结全文",job);
+    assert(prior.size<=14400);
+  }
+});
+test("长文模式按明确指定的 PDF 页码约束证据，取消勾选仍有效",async()=>{
+  const {R,A,Bridge}=fixture(),s=group();
+  const options={...cfg,depth:24,limit:480000};
+  Bridge.textOf=async()=>pages();
+  const first=await R.packet(null,s,options,"A 第 2 至 3 页，B 第 7 页",job);
+  assert.deepEqual(first.continuation.evidence.map(e=>e.pages),[[2,3],[7]]);
+  s.turns=[turn(A.route(s,cfg),1,"不要发出这个旧组合的问题")];s.included.delete("B");
+  const next=await R.packet(null,s,options,"请概括全文",job);
+  assert.equal(next.count,0);assert.equal(next.sources.length,1);assert.equal(next.sources[0].code,"A");
+  assert.equal(next.coverage.used,40);assert.doesNotMatch(JSON.stringify(next.messages),/不要发出/);
+});
+test("24 轮长对话可从归档接续指定首轮，兼顾近期回答和模型隔离",async()=>{
+  const {A,R,Bridge}=fixture(),s=state(),channel=A.route(s,cfg);
+  s.turns=Array.from({length:24},(_,i)=>turn(channel,i+7));
+  s.turns.push(turn("other",31,"其他话题","NEVER-SHARE"));s.more=true;
+  A.visitEarlier=async(s,id,j,visit)=>{
+    assert.equal(id,channel);
+    for(let i=6;i>=1;i--)visit(turn(channel,i,"归档 "+i,"Earlier answer "+i));
+  };
+  Bridge.textOf=async()=>pages();
+  const p=await R.packet(null,s,{...cfg,limit:120000,depth:24},"请根据第 1 轮再解释",job);
+  assert.equal(p.count,24);assert.equal(p.continuation.total,30);
+  assert.equal(p.continuation.turns[0].number,1);assert(p.continuation.turns[0].important);
+  assert.equal(p.continuation.turns.at(-1).number,30);
+  assert.match(p.messages[1].content,/归档 1/);assert.doesNotMatch(JSON.stringify(p),/NEVER-SHARE/);
+});
+test("仅追问遵循历史档位，不读取论文、不拼接其他会话",async()=>{
+  const {R,A,Bridge}=fixture(),s=state(),channel=A.route(s,cfg);
+  s.follow=true;s.turns=Array.from({length:26},(_,i)=>turn(channel,i+1));
+  s.turns.push(turn("elsewhere",27,"OTHER-SECRET"));
+  Bridge.textOf=async()=>{throw Error("unexpected read");};
+  for(const depth of [2,4,8,12,24]){
+    const p=await R.packet(null,s,{...cfg,depth},"能再解释一下吗",job);
+    assert.equal(p.count,depth);assert.equal(p.messages.length,depth*2+2);
+    assert.doesNotMatch(JSON.stringify(p.messages),/OTHER-SECRET|input_file|file_data/);
+  }
+});
+test("首轮未完成可切换，会话列表按窗口与文献范围隔离，不凭空增加问答",()=>{
+  const {T,A}=fixture(),s=group();
+  const scope=s.scopeID=A.key(s.paper);
+  s.topic=A.newID(s.paper);s.included.delete("B");
+  s.job={type:"chat",question:"正在做对照",started:100,model:"test"};
+  const view={states:new Map([[s.topic,s]])};
+  assert(!T.locked(s));
+  let rows=T.merge(view,scope,[]);
+  assert.equal(rows.length,1);assert(rows[0].pending);assert.equal(rows[0].count,0);
+  assert.deepEqual(rows[0].used,[A.docId(s.paper.docs[0])]);assert.equal(rows[0].first,s.job.question);
+  assert.deepEqual(T.merge({states:new Map()},scope,[]),[]);
+  assert.deepEqual(T.merge(view,A.key(paper(1)),[]),[]);
+  for(const info of [{type:"translate"},{type:"chat",preparing:true}]){
+    s.job=info;assert(T.locked(s));assert.deepEqual(T.merge(view,scope,[]),[]);
+  }
+  s.job=null;s.failed={time:123,message:"请重新核对"};s.question="再试一次";
+  rows=T.merge(view,scope,[]);assert(rows[0].failed);assert.equal(rows[0].count,0);
+  s.failed=null;s.parked=125;
+  rows=T.merge(view,scope,[]);assert(rows[0].draft);assert.equal(rows[0].time,125);
+  s.question="";assert.deepEqual(T.merge(view,scope,[]),[]);
+});
+test("正在生成的第 n+1 轮与已保存的 n 轮共用一张话题卡",()=>{
+  const {T,A}=fixture(),s=state(),scope=s.scopeID=A.key(s.paper);
+  const id=s.topic=A.newID(s.paper);s.turns=[turn("demo",1)];
+  const stored=[{paper:scope,id,title:"原话题",count:1,time:25,first:"已有问题"}];
+  s.job={type:"chat",question:"接着追问",started:76};
+  const rows=T.merge({states:new Map([[id,s]])},scope,stored);
+  assert.equal(rows.length,1);assert(rows[0].pending);assert.equal(rows[0].count,1);
+  assert.equal(rows[0].title,"原话题");assert.equal(rows[0].first,"已有问题");assert.equal(rows[0].question,"接着追问");
+  assert.equal(stored[0].time,25);assert(!stored[0].pending);
+});
+test("长页码范围不会在第 31 页静默截断，重叠页和文献编号分别处理",()=>{
+  const {S,C}=fixture();
+  const docs=Array.from({length:165},(_,i)=>({page:i+1,text:"Reference table "+i+" - "+"datum ".repeat(400)}));
+  const query="A 第 1–100 页和 A 第 80–120 页，B pp. 140–165";
+  assert.deepEqual([...S.requestedPages(query,"A")],Array.from({length:120},(_,i)=>i+1));
+  assert.deepEqual([...S.requestedPages(query,"B")],Array.from({length:26},(_,i)=>i+140));
+  assert.throws(()=>S.requestedPages("第 40-25 页"),/页码/);
+  for(const result of [S.rank(docs,query,120000,[],"A"),C.rank(docs,query,120000,empty,"A")]){
+    const used=new Set(result.pages.map(p=>p.page));
+    assert.equal(used.size,120);assert(used.has(120)&&!used.has(121));assert(result.size<=120000);
+  }
+  assert.throws(()=>S.rank(docs,"第1–165页",4000),/指定页数过多/);
+  assert.throws(()=>C.rank(docs,"第1–165页",4000,empty),/指定页数过多/);
+});
+test("长文概览先覆盖分散页，不能仅按分数相同的前几页填满上限",()=>{
+  const {C,S}=fixture();
+  const docs=Array.from({length:165},(_,i)=>({page:i+1,text:"Reference "+i+" "+"test data ".repeat(400)}));
+  for(const result of [C.rank(docs,"通读全文，按章节总结",480000,empty),S.rank(docs,"通读全文",480000,[])]){
+    const covered=new Set(result.pages.map(p=>p.page));
+    assert.equal(covered.size,165);assert(result.size<=480000&&result.partial);
+  }
+});
+test("单篇和多篇中断标记可以往返本机历史，不自动加入任何追问",async()=>{
+  const {A,C,R,T}=fixture();
+  for(const s of [state(),group()]){
+    const channel=R.key(s,cfg),scope=A.key(s.paper);
+    const good=turn(channel,1);
+    const partial={...turn(channel,2,"继续","未完片段"),interrupted:true,sources:R.active(s)};
+    const restored=A.decode(JSON.stringify(A.entry(partial)),s.paper);
+    assert.equal(restored.interrupted,true);assert.equal(restored.answer,"未完片段");
+    assert.equal(restored.sources.length,R.active(s).length);
+    Object.assign(s,{scopeID:scope,turns:[good,restored],question:"继续",
+      failed:{message:"断线",interrupted:true,time:123}});
+    const [row]=T.merge({states:new Map([[scope,s]])},scope,[]);
+    assert(row.interrupted);assert(!row.failed);assert.equal(row.answer,"未完片段");
+    assert.deepEqual(R.history(s,cfg),[good]);
+    let ctx=await C.context(s,channel,"继续",job,cfg);
+    assert.deepEqual(ctx.turns.map(t=>t.answer),[good.answer]);
+    s.focusTurn=restored;
+    ctx=await C.context(s,channel,"接着写",job,cfg);
+    assert.equal(ctx.focus?.answer,"未完片段");assert(ctx.focus.interrupted);
+    assert.equal(ctx.turns.filter(t=>t.interrupted).length,1);
+  }
+});
+test("接着写保留中断处的最后一行，即使回答长度超过历史摘要上限",async()=>{
+  const {R,C}=fixture(),s=state(),channel=R.key(s,cfg);
+  s.focusTurn={...turn(channel,1,"问题","开头"+"🇨🇳".repeat(8000)+"停在最后一行"),interrupted:true};
+  s.turns.push(s.focusTurn);
+  for(const depth of [undefined,2,4,8,12,24]){
+    const options={...cfg,depth};
+    const ctx=await C.context(s,channel,"请接着写",job,options);
+    const text=ctx.focus.answer;
+    assert(text.startsWith("开头")&&text.endsWith("停在最后一行"));
+    assert(text.length<=Leaf.historyPolicy(options,true).a);
+    assert.equal(text,Buffer.from(text).toString());
+  }
+});

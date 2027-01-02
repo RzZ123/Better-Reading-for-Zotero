@@ -105,6 +105,9 @@ const Vault = (() => {
 // Requests never follow redirects, include browser cookies, or surface remote error bodies.
 const Transport = (() => {
   const active=new Set();
+  // For questions, time only the wait for the first visible answer text.
+  // Later pauses are governed by the user (Stop) or the connection itself.
+  const answerTimeout=Object.freeze({first:600000});
   function task() {
     const win=Zotero.getMainWindow()||Services.wm.getMostRecentWindow("zotero:reader");
     const controller=new win.AbortController();
@@ -113,14 +116,23 @@ const Transport = (() => {
   }
   async function run(job,call,ms=30000,reason="网络连接失败。请检查服务地址和网络。") {
     job.check();
-    let timer, onAbort;
+    let timer,onAbort;
+    const answering=ms===answerTimeout;
     const pending=new Promise((_,reject)=>{
       onAbort=()=>reject(new Leaf.UserError("已停止。"));
       job.controller.signal.addEventListener("abort",onAbort,{once:true});
-      timer=setTimeout(()=>{
-        reject(new Leaf.UserError("等待超过 "+Math.round(ms/1000)+" 秒，请缩短输入或稍后重试。"));
+      const expire=()=>{
+        if(answering)reject(Leaf.problem("timeout","等待 10 分钟仍未收到回答正文。请检查连接或稍后重试。"));
+        else reject(new Leaf.UserError("等待超过 "+Math.round(ms/1000)+" 秒，请缩短输入或稍后重试。"));
         job.controller.abort();
-      },ms);
+      };
+      timer=setTimeout(expire,answering?ms.first:ms);
+      if(answering)job.onOutput=text=>{
+        if(job.controller.signal.aborted||!text.trim())return;
+        clearTimeout(timer);
+        timer=null;
+        delete job.onOutput;
+      };
     });
     active.add(job);
     try {
@@ -132,6 +144,7 @@ const Transport = (() => {
       job.check(); Leaf.fail(reason);
     } finally {
       clearTimeout(timer);
+      if(answering)delete job.onOutput;
       job.controller.signal.removeEventListener("abort",onAbort);
       active.delete(job);
     }
@@ -153,5 +166,5 @@ const Transport = (() => {
   const post=data=>({method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8",Accept:"application/json"},
     body:new URLSearchParams(data).toString()});
   function stop(){for(const job of active) job.cancel();active.clear();}
-  return {task,run,request,json,post,stop};
+  return {task,run,request,json,post,stop,answerTimeout};
 })();

@@ -89,9 +89,24 @@ textarea::placeholder,input::placeholder{color:var(--dim);opacity:.85}
 select{max-width:100%;border:1px solid var(--divider);background:var(--bg);border-radius:7px;min-height:31px;padding:4px 6px}
 #scope{font-size:12px;max-width:65%;color:var(--accent);background:var(--tint);border:none;min-height:28px}
 option{color:var(--fg);background:var(--bg)}
-.caption{font-size:11px;padding:6px 1px 0}
-#model{max-width:59%;display:block;text-align:left;font-size:11px;text-overflow:ellipsis;overflow:hidden}
+.caption{font-size:11px;padding:6px 1px 0;gap:7px}
+.caption button.link{font-size:11px;white-space:nowrap}
+#context-open,#manage-chat{flex:none}
+#pdf-options{display:grid;gap:3px;margin:-4px 0 12px}
+#pdf-options .check{color:var(--fg);font-weight:550}
+#pdf-options small{padding:0 0 4px 22px}
+#preview-local{margin:0 0 14px}
+#notice-recover{white-space:nowrap;flex:none}
+#feedback{min-width:0}
+#model{min-width:0;flex-shrink:1;max-width:59%;display:block;text-align:left;font-size:11px;text-overflow:ellipsis;overflow:hidden}
+#conversation:focus{outline:none}
 #conversation:empty{display:none}
+#conversation :is(.bubble,.pending,.prose){cursor:text;user-select:text}
+#conversation :is(.bubble,.pending,.prose) ::selection,#conversation :is(.bubble,.pending,.prose)::selection{background:var(--soft);color:var(--fg)}
+#conversation .byline,#conversation .answer-actions{user-select:none}
+#copy-selection{position:absolute;z-index:7;min-width:91px;padding:6px 10px;gap:5px;font-size:12px;font-weight:580;color:#fff;background:var(--solid);border-radius:7px;box-shadow:0 2px 8px #102a2740}
+#copy-selection:enabled:hover{background:#075b50;color:white}
+#copy-selection .glyph{width:14px;height:14px}
 .turn{padding:4px 0 8px;display:flex;flex-direction:column;gap:9px}
 .bubble{padding:9px 13px;background:var(--tint);border-radius:13px 13px 3px 13px;align-self:flex-end;max-width:92%;white-space:pre-wrap;overflow-wrap:anywhere}
 .byline{display:flex;align-items:center;gap:7px;margin-top:6px;color:var(--dim);font-size:11.5px}
@@ -112,6 +127,12 @@ textarea.field{line-height:1.65;font-size:14px}
 #draft{flex:1;min-height:110px;resize:none}
 #note-dest{color:var(--accent)}
 #config{border-top:1px solid var(--divider)}
+#config.context-only>.scroll>:not(:first-child,.context-field),#config.context-only #test,
+#config:not(.context-only) #context-choices,#config:not(.context-only) #context-help{display:none}
+#context-choices p{margin:15px 0;font-size:13px}
+#context-choices button{display:grid;gap:1px;flex:1;min-width:0;padding:9px 2px;font-size:13px}
+#context-choices button[aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:var(--accent)}
+#context-choices button small{font-size:11px;white-space:nowrap}
 #config .bottom{border-top:1px solid var(--divider);padding:13px 17px}
 .field-group{display:grid;gap:5px;margin:15px 0}
 .check{display:flex;gap:5px;align-items:center;cursor:pointer}
@@ -279,6 +300,8 @@ textarea.field{line-height:1.65;font-size:14px}
 #conversation .turn{padding-bottom:13px}
 .turn+.turn{border-top:1px solid var(--divider);padding-top:14px}
 #chat .pending:empty{display:none}
+.partial-answer{display:inline-flex;align-items:center;color:var(--warning);background:var(--warnbg);border-radius:5px;font-weight:600;padding:1px 6px}
+#chat .pending.raw-stream{white-space:pre-wrap}
 
 
 /* Paper history and source modes */

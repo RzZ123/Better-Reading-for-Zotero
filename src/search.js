@@ -1,7 +1,7 @@
 // Lightweight local retrieval. Rank the whole document, then send just matching passages.
 // We don't put a second copy of the article into the conversation database.
 const PassageSearch=(()=>{
-  const cache=new WeakMap();
+  const cache=new WeakMap(),chunkLength=840;
   const mappings=[
     [/研究背景|引言|背景|动机/,"introduction background motivation objective"],
     [/贡献|新颖|创新|目的|概括|概述|总结/,"abstract contribution propose novel conclusion summary"],
@@ -49,10 +49,19 @@ const PassageSearch=(()=>{
       return n>0?"第"+n+"页":m;
     });
     const pattern=/(?:(?:文献|论文)?([A-Z]{1,3})\s*[·:：]?\s*)?(?:第\s*(\d{1,5})(?:\s*[-–—至到]\s*(\d{1,5}))?\s*页|(?:\b[Pp](?:ages?|[pP])?\.?\s*|[Pp]\.)(\d{1,5})(?:\s*[-–—]\s*(\d{1,5}))?)/g;
+    const ranges=[];
     for(const m of text.matchAll(pattern)){
       if(code&&m[1]&&m[1]!==code)continue;
       const a=+(m[2]||m[4]),b=+(m[3]||m[5]||a);
-      for(let page=a;page<=Math.min(a+30,b);page++)out.add(page);
+      if(!a||b<a)Leaf.fail("请从第 1 页起，按从小到大的顺序填写页码范围。");
+      ranges.push([a,b]);
+    }
+    // Merge overlaps before expanding. A long range must never silently lose
+    // everything after its first 31 pages, even for a small text budget.
+    let last=0;
+    for(const [a,b] of ranges.sort((x,y)=>x[0]-y[0])){
+      for(let page=Math.max(a,last+1);page<=b;page++)out.add(page);
+      last=Math.max(last,b);
     }
     return out;
   }
@@ -62,7 +71,7 @@ const PassageSearch=(()=>{
     for(const p of pages){
       const t=p.text;
       for(let start=0;start<t.length;){
-        let stop=Math.min(t.length,start+840);
+        let stop=Math.min(t.length,start+chunkLength);
         if(stop<t.length){
           const at=Math.max(t.lastIndexOf("\n",stop-1),t.lastIndexOf(". ",stop-1),t.lastIndexOf("。",stop-1));
           if(at>start+460)stop=at+1;
@@ -76,7 +85,20 @@ const PassageSearch=(()=>{
     cache.set(pages,chunks);
     return chunks;
   }
-  function rank(pages,question,budget,history=[],code=""){
+  function bestPerPage(ranked){
+    const best=new Map();
+    for(const x of ranked)if(x.c.page&&!best.has(x.c.page))best.set(x.c.page,x);
+    return best;
+  }
+  // Cover the whole document before spending the rest on highly ranked
+  // passages. Keep complete chunks and leave room for specific matches.
+  function spread(ranked,covered,room,take){
+    const choices=[...bestPerPage(ranked).values()].filter(x=>!covered.has(x.c.page))
+      .sort((a,b)=>a.c.i-b.c.i);
+    const count=Math.min(choices.length,Math.floor(room*.58/chunkLength));
+    for(let i=0;i<count;i++)take(choices[Math.floor((i+.5)*choices.length/count)]);
+  }
+  function rank(pages,question,budget,history=[],code="",extended=budget>24000){
     const chunks=index(pages),current=requestedPages(question,code);
     if(!chunks.length||budget<1)Leaf.fail("没有可检索的文字，请核对材料。");
     const terms=new Map();expand(terms,question,1);
@@ -113,29 +135,37 @@ const PassageSearch=(()=>{
     const picked=[],seen=new Set();
     let size=0;
     const total=chunks.reduce((n,c)=>n+c.text.length,0);
-    const limit=Math.min(budget,history.length>0?Math.max(240,Math.min(4800,Math.floor(total*.45))):budget);
-    function take({c,hit,score}){
+    const limit=Math.min(budget,history.length>0&&!extended&&!current.size?Math.max(240,Math.min(4800,Math.floor(total*.45))):budget);
+    function take({c,hit},allow=limit){
       if(size>=limit||seen.has(c.i)||!c.text.length)return;
-      const room=limit-size;
-      if(room<100&&picked.length)return;
+      const room=Math.min(allow,limit-size);
+      if(room<20&&picked.length)return;
       let start=Math.max(0,Math.min(c.text.length-room,hit-Math.floor(room*.37)));
       if(/[\uDC00-\uDFFF]/.test(c.text[start]))start++;
       let text=c.text.slice(start,start+room).replace(/[\uD800-\uDBFF]$/,"").trim();
       if(!text)return;
       seen.add(c.i);size+=text.length;picked.push({page:c.page,text,i:c.i});
     }
+    if(current.size){
+      const best=bestPerPage(ranked),share=Math.floor(limit/current.size);
+      if(limit<Math.min(total,48*current.size))Leaf.fail("指定页数过多。请缩小页码范围或提高原文上限。");
+      for(const pg of current){
+        if(!best.has(pg))Leaf.fail((code?"文献 "+code+" ":"")+"指定页中，第 "+pg+" 页没有可提取文字。请检查 PDF 实际页码。");
+        take(best.get(pg),Math.max(48,share));
+      }
+    }
     // Reserve some space across the paper for broad comparisons.
-    if(!current.size&&!history.length&&chunks.length>4){
+    if(!current.size&&(!history.length||extended)&&chunks.length>4){
       take(ranked[0]);
       for(const k of [0,.35,.67,.9])if(size<limit*.42)take({c:chunks[Math.round(k*(chunks.length-1))],hit:0});
+      if(extended)spread(ranked,new Set(picked.map(x=>x.page)),limit-size,take);
     }
     for(const x of ranked){
       if(current.size&&!current.has(x.c.page))continue;
       take(x);
     }
-    if(!picked.length&&current.size)Leaf.fail((code?"文献 "+code+" ":"")+"未找到指定页的可提取文字。请检查 PDF 实际页码。");
     if(!picked.length)Leaf.fail("检索没有找到可用段落。");
     return {pages:picked.sort((a,b)=>a.i-b.i).map(({page,text})=>({page,text})),size,partial:total>size};
   }
-  return {rank,requestedPages,index,expand};
+  return {rank,requestedPages,index,expand,spread,bestPerPage};
 })();

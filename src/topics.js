@@ -11,21 +11,31 @@ const Topics=(()=>{
     const text=candidates.find(x=>!/^[-: |]+$/.test(x))||"打开查看完整回答";
     return line(text,160).replace(/^[\s#>*_-]+/,"").replace(/[*_]{2}/g,"").replace(/\x60/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1");
   }
+  const locked=s=>!!s?.job&&(s.job.type!=="chat"||s.job.preparing);
   function merge(view,scope,records){
     if(!scope)return [];
     const map=new Map(records.filter(r=>r.paper===scope).map(r=>[r.id,{...r}]));
     for(const s of view.states.values()){
-      if(s.scopeID!==scope||!s.turns.length)continue;
+      if(s.scopeID!==scope)continue;
+      const pending=s.job&&!locked(s)&&!s.job.stopped&&!s.job.finished?s.job:null;
+      const failed=!pending&&s.failed&&!s.failed.interrupted&&s.question?.trim()?s.failed:null;
+      const draft=!pending&&!failed&&!s.turns.length&&s.parked&&s.question?.trim();
+      if(!pending&&!failed&&!draft&&!s.turns.length)continue;
       const id=Archive.identity(s),old=map.get(id),last=s.turns.at(-1);
       const extra=s.turns.filter(t=>!t.seq);
-      if(!extra.length&&old)continue;
-      // A paused conversation remains available only in its originating window.
-      if(!old&&!extra.length)continue;
-      map.set(id,{...old,id,paper:scope,title:old?.title||s.topicName||"",time:last.time,
+      const transient=pending||failed||draft;
+      // Pending requests and unsent drafts stay in the originating window.
+      // Only a turn with received answer text can create an archive row.
+      if(!extra.length&&!transient)continue;
+      const question=pending?.question||(failed||draft?s.question:last.question);
+      const answer=pending?"正在回答…":failed?failed.message:draft?"未发送，仅在本窗口保留。":last.answer.slice(0,260);
+      const used=transient?Reading.active(s):last.sources||[];
+      map.set(id,{...old,id,paper:scope,title:old?.title||s.topicName||"",time:pending?.started||failed?.time||(draft?s.parked:last?.time),
         docs:old?.docs||(s.paper.multi?s.paper.docs:[s.paper]).map(Archive.record),
-        first:old?.first||s.turns[0].question,question:last.question,answer:last.answer.slice(0,260),
-        model:last.model,used:(last.sources||[]).map(Archive.docId),
-        count:(old?.count||0)+extra.length,temporary:!!extra.length,stored:!!old});
+        first:old?.first||s.turns[0]?.question||question,question,answer,
+        model:pending?.model||failed?.model||last?.model||"",used:used.map(Archive.docId),
+        count:(old?.count||0)+extra.length,temporary:!!extra.length||!!transient,stored:!!old,
+        pending:!!pending,failed:!!failed,draft:!!draft,interrupted:!transient&&!!last?.interrupted});
     }
     return [...map.values()].sort((a,b)=>b.time-a.time);
   }
@@ -54,7 +64,7 @@ const Topics=(()=>{
   }
   function shortcut(s,rows,query){
     const latest=rows[0];
-    const current=s.turns.length||s.question||s.draft||s.title;
+    const current=s.turns.length||s.question||s.draft||s.title||s.job;
     const previous=s.question||s.draft||s.title?"返回草稿":"返回当前对话";
     if(query)return {};
     if(s.paper?.multi&&latest){
@@ -62,21 +72,21 @@ const Topics=(()=>{
     }
     return {text:current?(s.topic===latest?.id?"继续最近对话":previous):""};
   }
-  return {landing,clone,line,name,snippet,merge,filter,material,shortcut};
+  return {landing,clone,locked,line,name,snippet,merge,filter,material,shortcut};
 })();
 Object.assign(LeafPanel.prototype,{
   bindTopics(){
     const {$}=this;
     $("topic-toggle").onclick=()=>this.safely(async()=>{
-      if(this.s?.job)return;
+      if(Topics.locked(this.s))return;
       if(this.s.choosing)return this.chooseView(false);
       const current=this.s;
       await this.refreshTopics();
-      if(current&&current===this.s&&!this.closed&&!current.job)this.chooseView(true);
+      if(current&&current===this.s&&!this.closed&&!Topics.locked(current))this.chooseView(true);
     });
     $("topic-current").onclick=()=>this.safely(async()=>{
       const s=this.s;
-      if(!s?.choosing||s.job)return;
+      if(!s?.choosing||Topics.locked(s))return;
       const plan=Topics.shortcut(s,this.topicData,$("topic-search").value.trim());
       if(!plan.text)return;
       if(plan.target){
@@ -88,9 +98,10 @@ Object.assign(LeafPanel.prototype,{
     $("topic-back").onclick=()=>this.chooseView(false);
     $("topic-new").onclick=()=>this.safely(async()=>{
       const s=this.s;
-      if(!s?.paper||s.job)return;
-      if(!s.turns.length&&!s.draft&&!s.title&&!s.question&&!s.changedPapers){this.chooseView(false);return;}
+      if(!s?.paper||Topics.locked(s))return;
+      if(!s.job&&!s.turns.length&&!s.draft&&!s.title&&!s.question&&!s.changedPapers){this.chooseView(false);return;}
       await this.open(s.paper,"fresh");
+      if(this.s!==s&&this.s?.scopeID===s.scopeID&&!this.s.choosing)$("ask").focus();
     });
     $("topic-search").oninput=()=>this.safely(async()=>{
       const s=this.s;
@@ -114,7 +125,7 @@ Object.assign(LeafPanel.prototype,{
   },
   async openTopic(row){
     const s=this.s;
-    if(!s?.choosing||s.job||row.paper!==s.scopeID)return;
+    if(!s?.choosing||Topics.locked(s)||row.paper!==s.scopeID)return;
     await this.open(s.paper,"switch",null,row);
     if(row.hit&&this.s?.topic===row.id&&!this.s.choosing)await this.findQuestion(row.hit);
   },
@@ -135,12 +146,13 @@ Object.assign(LeafPanel.prototype,{
   },
   chooseView(show){
     const {$,s}=this;
-    if(!s||s.job)return;
+    if(!s||Topics.locked(s))return;
+    if(show)this.chatCopy?.reset();
     s.choosing=!!show;s.groupLanding=false;s.memberList=false;
     $("topic-search").value="";
     this.updateTopicBar();this.drawPapers();
-    if(s.choosing)this.drawTopics();
-    else {this.drawTurns();this.updateSending();$("ask").focus();}
+    if(s.choosing){this.notice("");this.drawTopics();}
+    else {this.drawTurns();this.updateSending();this.showAskError(s);$("ask").focus();}
   },
   updateTopicBar(){
     const {$,s}=this;
@@ -153,8 +165,10 @@ Object.assign(LeafPanel.prototype,{
     $("topic-count").textContent=rows.length?String(rows.length):"";
     $("topic-toggle").setAttribute("aria-expanded",String(show));
     $("topic-toggle").title=show?"收起对话列表":multi?"仅看这一组论文的历史":"仅看这篇论文的历史";
-    $("topic-new").disabled=$("topic-toggle").disabled=!!s.job;
-    $("topic-name").textContent=show?"":cur?Topics.name(cur):s.turns.length?"":rows.length?(multi?"":"新对话"):"暂无历史";
+    $("topic-new").disabled=$("topic-toggle").disabled=Topics.locked(s);
+    $("topic-new").title=s.job?"新建独立对话，当前回答会在后台继续":"新建独立对话";
+    const others=rows.filter(r=>r.pending&&r.id!==s.topic).length;
+    $("topic-name").textContent=show?"":others?"后台回答中 · "+others:cur?Topics.name(cur):s.turns.length?"":rows.length?(multi?"":"新对话"):"暂无历史";
     $("topic-name").title=$("topic-name").textContent;
     $("topic-shelf").hidden=!show;
     $("chat-bottom").hidden=show;
@@ -188,8 +202,10 @@ Object.assign(LeafPanel.prototype,{
       const name=Topics.name(row);
       const info=el(doc,"span","row topic-meta");
       if(!i&&!q)info.append(el(doc,"span","entry-tag","最近"));
-      info.append(el(doc,"span",null,row.count+" 轮"),el(doc,"span","topic-time",ArchiveUI.stamp(row.time)));
-      if(row.temporary)info.append(el(doc,"span",null,row.stored?"有临时问答":"仅本窗口"));
+      if(row.count)info.append(el(doc,"span",null,row.count+" 轮"));
+      info.append(el(doc,"span","topic-time",ArchiveUI.stamp(row.time)));
+      if(row.pending||row.interrupted||row.failed||row.draft)info.append(el(doc,"span","entry-tag",row.pending?"回答中":row.interrupted?"未完成":row.failed?"待重试":"草稿"));
+      else if(row.temporary)info.append(el(doc,"span",null,row.stored?"有临时问答":"仅本窗口"));
       info.append(el(doc,"span","spacer"),glyph(doc,"arrow"));
       const title=el(doc,"strong",null,name);
       const summary=row.hit?.question||row.question;
@@ -225,6 +241,7 @@ Object.assign(LeafPanel.prototype,{
         await this.refreshTopics();
         if(!this.topicData.length)this.chooseView(false);
       });
+      rename.disabled=del.disabled=!!(row.pending||row.draft||row.failed&&!row.stored&&!row.count);
       tools.append(rename,del);
       card.append(open,tools);list.append(card);
     }

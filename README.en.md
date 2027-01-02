@@ -2,7 +2,7 @@
 <h1 align="center">Better Reading for Zotero</h1>
 <p align="center">Compare papers, follow citations back to the PDF, and keep equations intact in translations and Zotero notes.</p>
 <p align="center">
-  <strong><a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.6.0/Paperleaf-1.6.0.xpi">Download v1.6.0 (.xpi)</a></strong> ·
+  <strong><a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.7.3/Paperleaf-1.7.3.xpi">Download v1.7.3 (.xpi)</a></strong> ·
   <a href="https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest">Latest release</a> ·
   <a href="https://zotero-chinese.com/plugins/RzZ123/Better-Reading-for-Zotero">Chinese plugin directory</a> ·
   <a href="README.md">简体中文</a>
@@ -15,11 +15,13 @@
 </p>
 <p align="center"><sub>Click an image to enlarge. Screenshots use a sample library and simulated model responses.</sub></p>
 
+**New in 1.7.3** — [Copy a passage](#copying-part-of-a-conversation) from a question or reply. Once ChatGPT starts answering, the timer stops. If the connection drops, you can keep the partial answer and [continue writing](#working-with-long-papers) in supported chats.
+
 ## Install
 
-Zotero lists the plugin as **研笺 · Paperleaf**. **The same installer works with Zotero Desktop 10 and 11.** We tested it on macOS with Zotero 10.0.11 and 11.0. The interface is in Simplified Chinese.
+Zotero lists the plugin as **研笺 · Paperleaf**. **The same installer works with Zotero Desktop 10 and 11.** The interface is in Simplified Chinese. [See the test coverage](docs/development.md#测试范围).
 
-1. Download the `.xpi` asset from [Releases](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/latest) and leave it intact.
+1. Download [Paperleaf-1.7.3.xpi](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.7.3/Paperleaf-1.7.3.xpi) and leave it intact. The source archives are for developers.
 2. In Zotero, open **Tools → Plugins** and drag the file into the window. Alternatively, use the gear menu → **Install Plugin From File…**. [Zotero plugin instructions](https://www.zotero.org/support/plugins)
 3. Click the green book to the left of the library search box. The gear in the sidebar opens **模型设置** (model settings).
 
@@ -58,6 +60,22 @@ Try asking a question that makes the comparison explicit.
 
 AI translation uses the selected model. Google Translate, Volcano, iCIBA, CNKI and Bing use [Translate for Zotero](https://github.com/windingwind/zotero-pdf-translate). Google Cloud Translation and Youdao can be configured directly in the translation panel. Check important formulas, citations and claims against the original.
 
+## Copying part of a conversation
+
+Select text in a question or reply and click **复制选中** (Copy selection), or press **⌘C** on macOS or **Ctrl+C** on Windows and Linux. The selection keeps editable LaTeX for formulas and tabs between table cells. For a Markdown fragment, click **源码** first. Clear the selection and click **复制** under a reply for its complete Markdown source. [See the example](docs/images/copy-selection.png).
+
+## Working with long papers
+
+Press **Enter** to send a chat message and **Shift + Enter** for a new line. Any required review or attachment confirmation still opens first. Click **新对话** while an answer is streaming to start an independent conversation. Return through **本文对话** or **本组对话**. Once ChatGPT starts returning answer text, Paperleaf removes its ten-minute initial wait limit. Pauses during an answer have no plugin timer. Network interruptions and provider limits can still end a response.
+
+If you stop a reply or lose the connection, Paperleaf keeps the text it received and marks the answer **未完成** (incomplete). Saving follows your local history preference. Partial answers are excluded from future questions unless you select **接着写** (continue writing) for a compatible ChatGPT conversation. Review the suggested prompt and send when ready. This uses local full-text retrieval and does not resend the PDF file.
+
+Click **上下文** below the input. The **长文** preset allows up to 120,000 source characters and excerpts from 12 matching exchanges. The two selectors go up to 480,000 source characters shared across the selected papers and 24 exchanges. The provider sets its own token and file limits. Large inputs may increase cost and latency.
+
+An initial PDF session can fail when the server rejects a connection parameter. Use **预览单次发送** to review a one-time upload of the full PDF. Paperleaf waits for **确认发送 PDF** before submitting the file again. Character counts in the preview cover the accompanying text only.
+
+If an attachment is rejected, choose **预览文字** to review locally extracted text and confirm before sending. In a ChatGPT PDF preview, **降低图片细节** reduces visual detail while still sending the full file. **仅这次发送 PDF** uses a single HTTP request over the same account, then switches back to local text retrieval. There is no automatic retry.
+
 ## What leaves the computer
 
 **全文续问** searches locally and sends selected text, instructions, the question and relevant prior exchanges to the selected provider. A short paper may fit entirely, and relevant passages can be sent again. This mode works after a restart without uploading the PDF file. Use **发送预览** to review the material before sending.
@@ -68,9 +86,9 @@ History is stored locally in `paperleaf-history.sqlite` in the Zotero profile, w
 
 ## Build and support
 
-Run `python3 build.py` with Python 3.9+ to create `build/Paperleaf-1.6.0.xpi`. Use `node --test tests/*.test.js` with Node.js 22+ to run the offline tests. The source includes the runtime dependencies.
+Run `python3 build.py` with Python 3.9+ to create `build/Paperleaf-1.7.3.xpi`. Use `node --test tests/*.test.js` with Node.js 22+ to run the offline tests. The source includes the runtime dependencies.
 
-[Illustrated guide (Chinese)](docs/guide.md) · [Data handling (Chinese)](docs/privacy.md) · [Build notes (Chinese)](docs/development.md) · [Report an issue](https://github.com/RzZ123/Better-Reading-for-Zotero/issues)
+[Illustrated guide (Chinese)](docs/guide.md) · [Offline guide (Chinese)](https://github.com/RzZ123/Better-Reading-for-Zotero/releases/download/v1.7.3/Paperleaf-1.7.3-guide.zh-CN.html) · [Data handling (Chinese)](docs/privacy.md) · [Build notes (Chinese)](docs/development.md) · [Report an issue](https://github.com/RzZ123/Better-Reading-for-Zotero/issues)
 
 Please remove credentials, sign-in URLs, private papers and conversation text from issue reports.
 

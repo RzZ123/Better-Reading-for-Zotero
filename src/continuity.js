@@ -56,26 +56,28 @@ const Continuity=(()=>{
   async function context(s,channel,question,job,cfg){
     const focus=s.focusTurn;
     if(focus&&(!s.turns.includes(focus)||focus.channel!==channel&&!canFocus(s,cfg,focus,channel)))Leaf.fail("指定的旧问题不属于当前文献范围或模型，请重新选择。");
-    const newest=s.turns.filter(t=>t.channel===channel||t===focus).slice().reverse();
+    const newest=s.turns.filter(t=>t===focus||(!t.interrupted&&t.channel===channel)).slice().reverse();
     const wanted=ordinal(question),terms=keywords(question);
+    const policy=Leaf.historyPolicy(cfg,true),depth=policy.rounds;
     const scores=[],recent=[],first=[],pinned=[];
+    const keepRecent=depth<=4?2:Math.ceil(depth*2/3);
     let count=0;
     function see(t){
       const index=++count;
       const important=same(focus,t);
-      const item={index,question:truncate(t.question,1200),answer:truncate(t.answer,2400),cited:t.cited||[],
-        time:t.time,seq:t.seq,important};
-      if(index<=2)recent.push(item);
+      const excerpt=Leaf.fitHistory([{question:t.question,answer:t.answer,interrupted:!!t.interrupted}],cfg,true)[0];
+      const item={index,...excerpt,cited:t.cited||[],time:t.time,seq:t.seq,important};
+      if(index<=depth)recent.push(item);
       if(important||wanted<0&&index===-wanted)pinned.push(item);
       if(wanted>0){
         first.push(item);
         if(first.length>Math.min(1000,wanted))first.shift();
       }
-      if(index>2&&terms.size){
+      if(index>keepRecent&&terms.size){
         const score=recallScore(item,terms);
         if(score>=1.1){
           scores.push({item,score});scores.sort((a,b)=>b.score-a.score||a.item.index-b.item.index);
-          if(scores.length>3)scores.pop();
+          if(scores.length>depth)scores.pop();
         }
       }
     }
@@ -83,12 +85,13 @@ const Continuity=(()=>{
     if(s.more)await Archive.visitEarlier(s,channel,job,see);
     if(wanted>0&&wanted<=1000&&first.length>=wanted)pinned.push(first.at(-wanted));
     const selected=new Map();
-    for(const item of [...pinned,...recent,...scores.map(x=>x.item)]){
-      if(selected.size>=4)break;
+    const fallback=cfg?.depth?recent.slice(keepRecent):[];
+    for(const item of [...pinned,...recent.slice(0,keepRecent),...scores.map(x=>x.item),...fallback]){
+      if(selected.size>=depth)break;
       if(pinned.includes(item))item.important=true;
       selected.set(item.index,item);
     }
-    const turns=[...selected.values()].sort((a,b)=>b.index-a.index);
+    const turns=Leaf.fitHistory([...selected.values()].sort((a,b)=>b.index-a.index),cfg,true);
     for(const item of turns)item.number=count+1-item.index;
     return {turns,count,focus:turns.find(t=>t.important),unavailable:!!(wanted&&!pinned.length)};
   }
@@ -114,7 +117,7 @@ const Continuity=(()=>{
     }
     return {map,boost};
   }
-  function rank(pages,query,budget,context,code=""){
+  function rank(pages,query,budget,context,code="",extended=budget>24000){
     const chunks=PassageSearch.index(pages);
     const current=PassageSearch.requestedPages(query,code);
     const total=chunks.reduce((n,c)=>n+c.text.length,0);
@@ -124,6 +127,13 @@ const Continuity=(()=>{
     const targets=current.size?new Set(chunks.map(c=>c.page)):null;
     for(const p of current)if(!targets.has(p))Leaf.fail(prefix+"第 "+p+" 页没有可提取的文字。请检查 PDF 实际页码或先做 OCR。");
     const broad=general.test(query)||!query.trim();
+    // In long-document modes a broad follow-up may reuse the full text
+    // budget. Explicit page requests still restrict evidence to those pages.
+    if(extended&&!current.size&&total<=budget&&(broad||!context.count)){
+      const used=[...new Set(pages.map(p=>p.page).filter(Boolean))].sort((a,b)=>a-b);
+      const size=pages.reduce((sum,p)=>sum+p.text.length,0);
+      if(size<=budget)return {pages,size,partial:false,scanned,used};
+    }
     const primary=keywords(query),patterns=labels(query);
     const {map,boost}=roundTerms(context,code);
     for(const [k,w] of primary)map.set(k,w);
@@ -159,7 +169,7 @@ const Continuity=(()=>{
     const ranked=candidates.filter(x=>!current.size||current.has(x.c.page)).sort((a,b)=>b.score-a.score||a.c.i-b.c.i);
     const follow=context.count>0;
     const targeted=follow&&!current.size&&!broad&&(ranked[0]?.score||0)>.28;
-    const cap=follow?Math.min(broad?9800:6800,Math.max(140,Math.floor(total*(broad ? .62 : .43)))):budget;
+    const cap=follow&&!extended?Math.min(broad?9800:6800,Math.max(140,Math.floor(total*(broad ? .62 : .43)))):budget;
     const limit=Math.min(budget,current.size?budget:cap);
     const result=[],seen=new Set(),covered=new Set();
     let size=0;
@@ -178,7 +188,8 @@ const Continuity=(()=>{
     if(current.size){
       if(limit<Math.min(total,48*current.size))Leaf.fail(prefix+"指定页数过多。请缩小页码范围或提高原文上限。");
       const share=Math.max(48,Math.floor(limit/current.size));
-      for(const page of current)take(ranked.find(x=>x.c.page===page),share);
+      const best=PassageSearch.bestPerPage(ranked);
+      for(const page of current)take(best.get(page),share);
     }else if((broad||follow&&!targeted)&&chunks.length>3){
       const slice=Math.max(50,Math.floor(limit/Math.min(7,chunks.length)));
       for(let i=0;i<4;i++)take(ranked.find(x=>x.role===i&&!covered.has(x.c.page))||ranked.find(x=>x.role===i),slice);
@@ -187,6 +198,7 @@ const Continuity=(()=>{
         const x=candidates[Math.round((chunks.length-1)*pos)];
         if(!covered.has(x.c.page))take(x,slice);
       }
+      if(extended)PassageSearch.spread(ranked,covered,limit-size,take);
     }else{
       // Re-check explicit citations from the chosen answer as well as new hits.
       take(ranked[0],context.focus&&patterns.length===0?Math.ceil(limit*.55):limit);
@@ -219,9 +231,10 @@ const Continuity=(()=>{
     const ctx=await context(s,channel,question,job,cfg);
     job.check();
     const active=Reading.active(s);
-    const limit=ctx.count?Math.min(cfg.limit,Math.max(general.test(question)?14400:11200,active.length*850)):cfg.limit;
+    const extended=cfg.limit>24000;
+    const limit=ctx.count&&!extended?Math.min(cfg.limit,Math.max(general.test(question)?14400:11200,active.length*850)):cfg.limit;
     const gathered=await Reading.collect(s,question,{...cfg,limit},job,progress,ctx.turns,
-      (d,budget)=>rank(d.pages,question,budget,ctx,d.paper.code));
+      (d,budget)=>rank(d.pages,question,budget,ctx,d.paper.code,extended));
     const {docs,sources,size,brief}=gathered;
     const evidence=docs.map((d,i)=>{
       const scanned=d.choice.scanned||0,pages=d.choice.used||[];
@@ -236,9 +249,10 @@ const Continuity=(()=>{
     });
     messages[0].content+=" 历史是本机选出的对话片段，可能不连续。按轮号理解追问。若有标为重点的旧问题，优先接续该轮。新证据以本轮材料为准，之前的回答不能作为原文依据。看不到的图片、表格或页码要说明限制。";
     if(ctx.unavailable)messages[0].content+=" 用户提到的那轮历史未能匹配，不要假装记得。";
+    if(ctx.focus?.interrupted)messages[0].content+=" 重点接续的回答在生成时中断。先核对本轮原文，纠正可能的错误，再按用户要求接续。";
     if(!used)messages[0].content+=" 本轮没有可验证的 PDF 页码，请勿标注页号。";
     messages.splice(1,0,...ctx.turns.flatMap(t=>[
-      {role:"user",content:"【此前第 "+t.number+" 轮"+(t.important?" · 重点接续":"")+"】\n"+t.question},
+      {role:"user",content:"【此前第 "+t.number+" 轮"+(t.important?" · 重点接续":"")+(t.interrupted?" · 未完成":"")+"】\n"+t.question},
       {role:"assistant",content:t.answer}
     ]));
     const coverage={scanned,used,history:ctx.turns.length};

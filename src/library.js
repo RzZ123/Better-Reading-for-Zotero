@@ -18,7 +18,7 @@ const ArchiveUI=(()=>{
   const clearState=s=>{
     LivePDF.release(s);
     s.turns=[];s.focusTurn=null;s.topicName="";s.more=false;s.visibleTurns=24;s.follow=false;s.method="local";s.resumePDF=false;
-    s.reviewedChannel=null;
+    s.reviewedChannel=null;s.failed=null;s.parked=null;
     s.resumeSelection=false;s.liveKey=null;s.scrollTop=0;s.lastShown=null;s.saved=false;s.restored=false;s.historyWarning=false;
   };
   function forget(id){
@@ -147,7 +147,7 @@ Object.assign(LeafPanel.prototype,{
       const info=el(doc,"span","row archive-meta");
       const group=!files&&rec.docs.length>1;
       info.append(el(doc,"span","entry-tag",files?"OpenAI API":group?rec.docs.length+" 篇对照":"单篇"),
-        el(doc,"span",null,files?Papers.pretty(rec.size):rec.count+" 轮"),
+        el(doc,"span",null,files?Papers.pretty(rec.size):rec.count+" 轮"+(rec.interrupted?" · 末次未完成":"")),
         el(doc,"span","spacer"),el(doc,"span",null,ArchiveUI.stamp(files?rec.created*1000:rec.time)));
       const heading=files?rec.name:ArchiveUI.title(rec);
       const sub=files?(rec.expires?((rec.expires*1000<=Date.now()?"已过期 · ":"到期 · ")+new Date(rec.expires*1000).toLocaleDateString()):"保留至手动删除"):(rec.title?rec.title+" · ":"")+rec.question;
@@ -209,7 +209,7 @@ Object.assign(LeafPanel.prototype,{
   async storeTurn(s,t){
     if(!Archive.enabled()){this.topicChanged(s);return;}
     try{
-      t.seq=await Archive.remember(s,t);s.saved=!!t.seq;
+      t.seq=await Archive.remember(s,t);s.saved=!!t.seq;s.historyWarning=false;
       if(this.archiving){this.archiveData=await Archive.recent();this.drawArchive();}
       // Another open reader may already have this document's state in memory.
       const id=Archive.identity(s);

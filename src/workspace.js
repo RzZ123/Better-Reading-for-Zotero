@@ -37,6 +37,23 @@ Object.assign(LeafPanel.prototype,{
     on("attach-text",()=>{this.s.follow=false;this.s.method="local";this.s.resumePDF=false;this.s.resumeSelection=false;this.updateScope();this.drawPapers();this.updateControls();$("ask").focus();});
     on("view-note",()=>this.notePreview(!this.s.showNote));
     on("preview",()=>this.ask(true));
+    on("notice-recover",()=>{
+      const s=this.s;
+      if(!s?.failed||s!==this.failedState||s.failed.question!==Leaf.clean(s.question))return;
+      return this.adjustPreview(s.failed.recovery);
+    });
+    on("preview-local",()=>{
+      const data=this.previewData;
+      if(!data||data.state!==this.s||data.question!==Leaf.clean(this.s.question))return;
+      return this.adjustPreview(data.packet.pdf?"text":"compact");
+    });
+    for(const id of ["pdf-low","pdf-once"])on(id,()=>{
+      const data=this.previewData,pdf=data?.packet.pdf;
+      if(!pdf||data.state!==this.s||pdf.mode!=="live"||!pdf.count||pdf.previous)return;
+      pdf.low=$("pdf-low").checked;pdf.once=$("pdf-once").checked;
+      $("file-disclosure").textContent=Papers.explain(pdf);
+      this.describePreview(data);
+    },"change");
     for(const id of ["preview-edit","preview-back"]) on(id,()=>{this.closePreview();$("ask").focus();});
     on("preview-send",()=>{
       const cached=this.previewData;
@@ -156,13 +173,13 @@ Object.assign(LeafPanel.prototype,{
     const channel=full?Reading.key(s,cfg):"";
     if(s.focusTurn&&(!keep||!Continuity.canFocus(s,cfg,s.focusTurn,channel)))s.focusTurn=null;
     $("focus-turn").hidden=!s.focusTurn;
-    $("focus-turn").querySelector("span").textContent=s.focusTurn?"接着问 · "+s.focusTurn.question:"";
+    $("focus-turn").querySelector("span").textContent=s.focusTurn?(s.focusTurn.interrupted?"接续未完成回答 · ":"接着问 · ")+s.focusTurn.question:"";
     $("remove-focus").disabled=busy;
     for(const t of s.turns){
       const button=t.element?.querySelector(".focus-question");
       if(button){
         button.hidden=!Continuity.canFocus(s,cfg,t,channel);button.disabled=busy;
-        button.title=full&&t.channel===channel?"以这轮问答为重点，结合本机全文继续提问":"切换至全文续问，并接续这轮问答";
+        button.title=t.interrupted?"选用这段未完成回答和本机全文，编辑问题后再发送":full&&t.channel===channel?"以这轮问答为重点，结合本机全文继续提问":"切换至全文续问，并接续这轮问答";
       }
     }
     $("attach-text").textContent=full?"全文续问":whole?"全文检索":"带原文";
@@ -186,7 +203,7 @@ Object.assign(LeafPanel.prototype,{
     let tip="";
     if(pdf)tip=route==="api"?"复用同一密钥下的文件。需要新上传时会先预览。":live?"沿用已发送的 PDF，只发送新问题。":"仅在此连接内复用。首次上传或断线后需确认。";
     else if(s.resumeSelection&&follow)tip="已恢复选文对话，不重新发送原选文。";
-    else if(keep&&s.resumePDF)tip="已恢复上次对话 · 从本机查全文，不重传 PDF";
+    else if(keep&&s.resumePDF)tip=history.length?"接续本话题 · 从本机查全文，不重传 PDF":"从本机全文找证据 · 不上传 PDF";
     else if(keep&&history.length)tip="接续本话题 · 查本机全文，不上传 PDF";
     else if(keep)tip="从本机全文找证据 · 不上传 PDF";
     else if(s.resumePDF&&!follow)tip="上次的 PDF 连接已结束。现在从本机全文检索相关文字。";
@@ -194,9 +211,10 @@ Object.assign(LeafPanel.prototype,{
     $("material-note").hidden=!tip;$("material-tip").textContent=tip;
     $("end-session").hidden=!live;$("end-session").disabled=busy;
     const review=this.reviewList(cfg);
-    $("send").title=s.job?"停止操作":pdf&&!live?"核对文件并提问":review?"先预览这组文献和问题（⌘ / Ctrl + Enter）":"发送问题（⌘ / Ctrl + Enter）";
+    $("send").title=s.job?"停止操作":(pdf&&!live?"Enter 核对文件":review?"Enter 预览本组问题":"Enter 发送")+" · Shift + Enter 换行";
     $("send").setAttribute("aria-label",s.job?.type==="chat"?"停止回答":review?"预览本组问题":"发送问题");
-    $("ask").placeholder=follow?"沿用对话，不附论文原文…":multi?"向这 "+Reading.active(s).length+" 篇文献提问…":"向这篇论文提问…";
+    const hint=follow?"沿用对话，不附论文原文":multi?"向这 "+Reading.active(s).length+" 篇文献提问":"向这篇论文提问";
+    $("ask").placeholder=hint+(cfg?.kind==="chatgpt"?" · Enter 发送，⇧ Enter 换行":"…");
     $("composer").classList.toggle("follow",follow);
     if(multi&&!busy&&!Reading.active(s).length) {
       $("preview").disabled=true;
@@ -240,6 +258,43 @@ Object.assign(LeafPanel.prototype,{
       $("draft-view").scrollTop=0;
     }else $("draft-view").replaceChildren();
   },
+  showAskError(s){
+    const failed=s?.failed;
+    if(!failed||this.s!==s||this.closed||s.choosing||s.tab!=="chat"||this.archiving||this.previewData||this.setup||this.picker)return;
+    this.notice(failed.message,true);
+    const {$}=this;
+    this.failedState=s;
+    $("notice-usage").hidden=!failed.usage;
+    $("notice-recover").hidden=!failed.recovery||failed.question!==Leaf.clean(s.question);
+    $("notice-recover").textContent=failed.recovery==="once"?"预览单次发送":failed.recovery==="text"?"预览文字":"精简预览";
+  },
+  adjustPreview(mode){
+    const s=this.s;
+    if(!s?.paper||s.job||s.choosing||this.archiving||this.setup||this.picker||!["text","compact","once"].includes(mode))return;
+    if(mode==="once"){
+      const failed=s.failed,cfg=Bridge.options();
+      if(this.previewData||failed?.recovery!=="once"||failed.question!==Leaf.clean(s.question)||!failed.pdfKey)return;
+      if(cfg?.kind!=="chatgpt"||failed.channel!==Reading.key(s,cfg)||s.follow||LivePDF.status(failed.pdfKey))
+        Leaf.fail("文献、账号或会话已变化。请重新选择「PDF 会话」并预览。");
+      s.method="live";s.resumePDF=false;s.resumeSelection=false;
+      this.updateScope();this.drawPapers();this.updateControls();
+      return this.ask(true,null,false,{key:failed.pdfKey,low:failed.low});
+    }
+    if(mode==="compact"&&s.method!=="local")return;
+    this.closePreview();
+    if(mode==="text"){
+      s.method="local";s.scope=s.paper.multi?"mixed":"paper";s.follow=false;s.resumeSelection=false;s.resumePDF=false;
+      this.updateScope();this.drawPapers();this.updateControls();
+    }
+    // Rebuild locally. Only the explicit confirm action may send this new packet.
+    return this.ask(true,null,mode==="compact");
+  },
+  describePreview({packet,compact}){
+    let label=packet.follow?"仅追问 · 0 字原文":packet.label;
+    if(packet.pdf?.once)label="单次发送 PDF";
+    if(packet.pdf?.low)label+=" · 低细节图片";
+    this.$("preview-stats").textContent=(compact?"本次精简 · ":"")+label+" · "+packet.count+" 轮对话片段";
+  },
   openPreview(data){
     const {$,doc}=this;
     const {packet,cfg,question}=data;
@@ -248,11 +303,16 @@ Object.assign(LeafPanel.prototype,{
     const route=cfg?(cfg.kind==="chatgpt"?"ChatGPT 套餐":new URL(cfg.api).host)+" · "+cfg.model+" · "+Leaf.effortNames[cfg.effort||"auto"]:"尚未连接模型 · 本地预览";
     $("preview-service").textContent=route;
     const upload=packet.pdf?.count>0;
+    $("pdf-options").hidden=!(upload&&packet.pdf?.mode==="live"&&!packet.pdf.previous);
+    $("pdf-low").checked=!!packet.pdf?.low;
+    $("pdf-once").checked=!!packet.pdf?.once;
+    $("preview-local").hidden=!packet.pdf&&(data.compact||!cfg||packet.size<=8000&&packet.count<=2);
+    $("preview-local").textContent=packet.pdf?"改为预览文字，不上传 PDF":"仅本次精简原文与对话";
     $("file-disclosure").hidden=!packet.pdf;
     $("file-disclosure").textContent=packet.pdf?Papers.explain(packet.pdf):"";
     $("file-expiration").hidden=!(packet.pdf?.mode==="api"&&upload);
     $("expire-cloud").checked=false;$("send-explanation").hidden=!!(packet.pdf||packet.continuation);
-    $("preview-stats").textContent=(packet.follow?"仅追问 · 0 字原文":packet.label)+" · "+packet.count+" 轮对话片段";
+    this.describePreview(data);
     $("preview-docs").replaceChildren();
     for(const entry of packet.brief){
       const row=el(doc,"div","preview-doc");
@@ -275,7 +335,8 @@ Object.assign(LeafPanel.prototype,{
       if(ctx.unavailable)evidence.append(el(doc,"div","recall-note","未匹配到指定轮次。可返回，点相应回答下方的「接着问」。"));
       evidence.append(el(doc,"small",null,"只发送下列文字和模型参数。不会附加 PDF 或图片。"));
     }
-    $("preview-size").textContent="合计约 "+packet.messages.reduce((n,m)=>n+m.content.length,0).toLocaleString("en-US")+" 字符";
+    const characters=packet.messages.reduce((n,m)=>n+m.content.length,0).toLocaleString("en-US");
+    $("preview-size").textContent=packet.pdf?"附加文字约 "+characters+" 字符":"合计约 "+characters+" 字符";
     $("preview-text").replaceChildren();
     for(const [i,message] of packet.messages.entries()){
       const details=el(doc,"details","preview-part");
@@ -298,11 +359,21 @@ Object.assign(LeafPanel.prototype,{
     this.$("preview-text").replaceChildren();this.$("preview-docs").replaceChildren();
     this.afterCover();
   },
+  answerTurn(question,answer,packet,cfg,provider,compact,interrupted=false){
+    const cited=packet.sources.map(src=>({...src,pages:new Set()}));
+    const subset=Rich.markers(answer.slice(0,2400),packet.sources,false);
+    for(const m of subset.matchAll(/data-ref="(\d+)" data-page="(\d+)"/g)) if(+m[2]>0)cited[+m[1]]?.pages.add(+m[2]);
+    const label=(compact?"精简 · ":"")+(packet.pdf?.once?"单次发送 PDF":packet.label)+(packet.pdf?.low?" · 低细节图片":"");
+    return {question,answer,sources:packet.sources,cited,label,channel:packet.channel,
+      signature:packet.signature,coverage:packet.coverage,effort:cfg.effort,provider,pdfMode:packet.pdf?.mode||false,
+      time:Date.now(),model:cfg.model,...(interrupted?{interrupted:true}:{})};
+  },
   turnElement(t,state){
     const doc=this.doc;
     const block=el(doc,"article","turn");
     const q=el(doc,"div","bubble",t.question);
     const meta=el(doc,"div","byline");
+    if(t.interrupted)meta.append(el(doc,"strong","partial-answer","未完成"));
     meta.append(glyph(doc,"book"),el(doc,"span",null,t.label));
     if(t.time){
       const time=el(doc,"small","turn-time",ArchiveUI.stamp(t.time));
@@ -333,12 +404,14 @@ Object.assign(LeafPanel.prototype,{
       content.classList.toggle("raw",show);raw.textContent=show?"排版":"源码";
       if(show){content.textContent=t.answer;content.classList.remove("rich");}else render();
     };
-    copy.title="复制原始 Markdown 和 LaTeX";
-    copy.onclick=()=>this.safely(()=>this.copy(t.answer));
-    add.onclick=()=>this.toDraft("**问 · "+t.question+"**\n\n"+t.answer,[],t.sources);
-    const focus=el(doc,"button","plain focus-question","接着问");
+    copy.classList.add("copy-answer");
+    copy.title="复制这轮选中的文字。未选中时复制完整回答，保留 Markdown 和 LaTeX";
+    copy.onclick=()=>this.safely(()=>{if(!this.chatCopy?.copy(block))this.copy(t.answer);});
+    add.onclick=()=>this.toDraft("**问 · "+t.question+"**\n\n"+(t.interrupted?"**回答未完成**\n\n":"")+t.answer,[],t.sources);
+    const action=t.interrupted?"接着写":"接着问";
+    const focus=el(doc,"button","plain focus-question",action);
     focus.prepend(glyph(doc,"reply"));focus.title="以这轮问答为重点，结合本机全文继续提问";
-    focus.setAttribute("aria-label","接着问 · "+Topics.line(t.question,54));
+    focus.setAttribute("aria-label",action+" · "+Topics.line(t.question,54));
     focus.hidden=true;
     focus.onclick=()=>this.safely(()=>{
       if(this.s!==state||state.job)return;
@@ -346,6 +419,10 @@ Object.assign(LeafPanel.prototype,{
       if(!Continuity.canFocus(state,cfg,t,Reading.key(state,cfg)))Leaf.fail("请先切回这轮问答使用的文献、范围和模型。");
       state.focusTurn=t;state.method="local";state.follow=false;state.resumePDF=false;state.resumeSelection=false;
       if(!state.paper.multi)state.scope="paper";
+      if(t.interrupted&&(!state.question.trim()||Leaf.clean(state.question)===t.question)){
+        state.question=this.$("ask").value="请从上次回答中断的位置接着写，避免重复已写的部分。";
+        if(state.failed){state.failed=null;this.notice("");this.topicChanged(state);}
+      }
       this.updateScope();this.drawPapers();this.updateSending();this.$("ask").focus();
     });
     row.append(copy,raw,focus,el(doc,"span","spacer"),add);
@@ -356,7 +433,9 @@ Object.assign(LeafPanel.prototype,{
     const {$,s,doc}=this;
     const list=$("conversation");
     const current=s.job?.type==="chat"&&!s.job.preparing?s.job:null;
-    if(s.choosing){list.replaceChildren();return;}
+    if(s.choosing){this.chatCopy?.reset();list.replaceChildren();return;}
+    if(this.chatCopy?.defer(s))return;
+    const restore=this.chatCopy?.preserve();
     const any=!!(s.turns.length||current);
     $("starter").hidden=any||!!s.paper?.multi;
     $("bundle-start").hidden=any||!s.paper?.multi;
@@ -376,10 +455,11 @@ Object.assign(LeafPanel.prototype,{
       meta.append(glyph(doc,"book"),current.statusNode);
       block.append(meta);
       current.partialNode=el(doc,"div","pending");
-      if(current.partialText) Rich.render(current.partialNode,current.partialText,current.sources);
+      if(current.partialText)this.drawPartial(current);
       block.append(current.partialNode);fragment.append(block);
     }
     list.replaceChildren(fragment);
+    restore?.();
     const scroll=$("history"),last=list.lastElementChild;
     // Open a long answer at its question. Returning from Notes preserves position.
     const latest=current||s.turns.at(-1);
@@ -392,7 +472,15 @@ Object.assign(LeafPanel.prototype,{
     scroll.scrollTop=s.scrollTop||0;
     this.updateSending();
   },
-  async ask(preview=false,cached=null){
+  drawPartial(job){
+    const text=job.partialText,node=job.partialNode;
+    if(!node||!text||this.chatCopy?.dragging)return;
+    const restore=node.isConnected&&this.chatCopy?.preserve(node);
+    if(text.length<60000)Rich.render(node,text,job.sources);
+    else {node.classList.add("raw-stream");node.textContent=text;}
+    if(restore)restore();
+  },
+  async ask(preview=false,cached=null,compact=false,oncePreview=null){
     const {s,$}=this;
     if(s.job||s.choosing||this.picker||this.previewData||this.setup||this.archiving) return;
     const question=Leaf.clean(s.question);
@@ -400,48 +488,75 @@ Object.assign(LeafPanel.prototype,{
     if(!s.paper) Leaf.fail("请先在文献库中选中论文，右键选择研笺提问。");
     if(s.paper.multi&&!Reading.active(s).length)Leaf.fail("请先在清单中勾选可用文献。");
     const cfg=Bridge.options();
+    if(oncePreview&&(!preview||cached||compact||cfg?.kind!=="chatgpt"||s.method!=="live"||s.follow))
+      Leaf.fail("请重新核对单次发送的 PDF。");
     if(!cfg&&!preview){this.configure(true);return;}
     if(cached&&(cached.state!==s||cached.question!==question||JSON.stringify(cached.cfg)!==JSON.stringify(cfg)||
        cached.packet.channel!==Reading.key(s,cfg)||cached.method!==s.method||cached.follow!==s.follow||cached.focus!==s.focusTurn)) Leaf.fail("文献、问题或模型已变化，请重新预览后发送。");
     if(!cached&&this.reviewList(cfg))preview=true;
     const priorMethod=s.method,priorFollow=s.follow;
     const preflight=preview||(!cached&&priorMethod!=="local");
-    const job=s.job=Object.assign(Bridge.task(),{type:"chat",preparing:preflight,question,label:"正在本机整理材料…"});
+    const hadError=!!s.failed;
+    const job=s.job=Object.assign(Bridge.task(),{type:"chat",preparing:preflight,question,
+      started:Date.now(),model:cfg?.model,label:"正在本机整理材料…"});
+    s.failed=null;
+    if(!preflight){s.parked=null;this.topicChanged(s);}
     const current=()=>s===this.s&&!this.closed&&s.job===job&&!job.stopped;
     this.notice("");
     if(!preflight){s.question="";$("ask").value="";}
     this.drawPapers();this.drawTurns();this.updateControls();
     const status=msg=>{job.label=msg;if(current()&&job.statusNode) job.statusNode.textContent=msg;};
+    let packet,provider,paintTimer;
     try{
-      const packet=cached?.packet||await Reading.packet(this.win,s,cfg||{api:"",model:"",limit:24000},question,job,status);
+      const effective=compact&&cfg?{...cfg,limit:Math.min(8000,Math.floor(cfg.limit/2)),depth:2}:cfg;
+      packet=cached?.packet||await Reading.packet(this.win,s,effective||{api:"",model:"",limit:24000},question,job,status);
       job.check();
       if(priorFollow!==s.follow||priorMethod!==s.method)Leaf.fail("问答模式已经变化，请重新预览。");
+      if(oncePreview){
+        const pdf=packet.pdf;
+        if(pdf?.mode!=="live"||pdf.key!==oncePreview.key||!pdf.count||pdf.previous||LivePDF.status(pdf.key)||
+           packet.channel!==Reading.key(s,Bridge.options())||Leaf.clean(s.question)!==question)
+          Leaf.fail("文件或会话已变化。请重新选择「PDF 会话」并预览。");
+        pdf.once=true;pdf.low=!!oncePreview.low;
+      }
       if(preview||(packet.pdf?.count&&!cached)){
-        if(current()&&this.visible&&!this.setup&&!this.archiving) this.openPreview({cfg,question,packet,state:s,method:s.method,follow:s.follow,focus:s.focusTurn});
+        if(current()&&this.visible&&!this.setup&&!this.archiving) this.openPreview({cfg,question,packet,compact,state:s,method:s.method,follow:s.follow,focus:s.focusTurn});
         return;
       }
       if(JSON.stringify(cfg)!==JSON.stringify(Bridge.options())||packet.channel!==Reading.key(s,cfg))Leaf.fail("模型或文献范围已改变，请重新预览。");
       if(preflight){
         if(!current()||!this.visible||this.archiving||this.setup||s.question.trim()!==question)return;
-        job.preparing=false;s.question="";$("ask").value="";this.drawTurns();this.updateControls();
+        job.preparing=false;s.parked=null;s.question="";$("ask").value="";this.drawTurns();this.updateControls();this.topicChanged(s);
       }
       if(s.paper.multi) {
         if(cached)s.reviewedChannel=packet.channel;
         s.expanded=false;
         if(current()) this.drawPapers();
       }
-      job.sources=packet.sources;status(packet.label+" · 正在回答…");
+      job.sources=packet.sources;status(packet.label+" · 等待回答…");
       let last=0;
-      job.preview=text=>{
-        if(job.stopped||s.job!==job||this.closed||Date.now()-last<(text.length>8000?420:190)) return;
-        last=Date.now();job.partialText=text;
-        if(!current()||!job.partialNode||s.tab!=="chat") return;
+      const paint=()=>{
+        paintTimer=null;
+        if(!current()||s.choosing||!job.partialNode||s.tab!=="chat") return;
+        last=Date.now();
         const sc=$("history"),atEnd=sc.scrollHeight-sc.scrollTop-sc.clientHeight<32;
-        if(text.length<60000)Rich.render(job.partialNode,text,job.sources);
-        else job.partialNode.textContent=text;
+        this.drawPartial(job);
         if(atEnd&&job.partialNode.parentNode.offsetHeight<sc.clientHeight) sc.scrollTop=sc.scrollHeight;
       };
-      const provider=Archive.provider(cfg);
+      job.preview=text=>{
+        if(job.stopped||job.controller.signal.aborted||s.job!==job||this.closed||job.finished)return;
+        // Keep every received character, including a final delta just before
+        // a disconnect. Only expensive DOM re-rendering is coalesced.
+        job.partialText=text;
+        if(!job.began&&text.trim()){
+          job.began=true;status(packet.label+" · 正在回答…");
+        }
+        if(paintTimer!=null||!current()||s.choosing||s.tab!=="chat")return;
+        const wait=(text.length>8000?350:125)-(Date.now()-last);
+        if(wait>0)paintTimer=setTimeout(paint,wait);
+        else paint();
+      };
+      provider=Archive.provider(cfg);
       const changed=()=>{
         if(this.closed||s.job)return;
         if(s.method==="live"&&s.liveKey===packet.pdf?.key&&!LivePDF.status(s.liveKey)){
@@ -451,26 +566,48 @@ Object.assign(LeafPanel.prototype,{
       };
       const answer=packet.pdf?await Papers.send(s,cfg,packet,job,!!cached,changed):await Bridge.complete(cfg,packet.messages,job);
       job.check();
-      const cited=packet.sources.map(src=>({...src,pages:new Set()}));
-      const subset=Rich.markers(answer.slice(0,2400),packet.sources,false);
-      for(const m of subset.matchAll(/data-ref="(\d+)" data-page="(\d+)"/g)) if(+m[2]>0)cited[+m[1]]?.pages.add(+m[2]);
-      const t={question,answer,sources:packet.sources,cited,label:packet.label,channel:packet.channel,
-        signature:packet.signature,coverage:packet.coverage,effort:cfg.effort,provider,pdfMode:packet.pdf?.mode||false,time:Date.now(),model:cfg.model};
-      s.turns.push(t);s.resumePDF=false;s.focusTurn=null;
+      const t=this.answerTurn(question,answer,packet,cfg,provider,cached?.compact);
+      job.finished=true;
+      if(s.lastShown===job)s.lastShown=t;
+      s.turns.push(t);s.resumePDF=!!packet.pdf?.once;s.focusTurn=null;
+      if(packet.pdf?.once){s.method="local";s.liveKey=null;}
       s.follow=!packet.pdf&&(packet.follow||cfg.autoFollow===true||!["paper","mixed"].includes(s.scope)&&cfg.autoFollow!==false);
       await this.storeTurn(s,t);
     }catch(e){
-      if(!preview&&!s.question) s.question=question;
-      if(s===this.s&&s.job===job&&!this.closed) {
-        $("ask").value=s.question;
-        if(s.method==="live"&&s.liveKey&&!LivePDF.status(s.liveKey)){
-          s.liveKey=null;s.method="local";s.resumePDF=true;s.follow=false;
-        }
-        if(!job.stopped) throw e;
+      if(s.job!==job||this.closed)return;
+      if(!preview&&!s.question)s.question=question;
+      if(s===this.s)$("ask").value=s.question;
+      if(s.method==="live"&&s.liveKey&&!LivePDF.status(s.liveKey)){
+        s.liveKey=null;s.method="local";s.resumePDF=true;s.follow=false;
+      }
+      const partial=!preview&&!job.finished&&packet?Leaf.clean(job.partialText):"";
+      if(partial){
+        const t=this.answerTurn(question,partial,packet,cfg,provider,cached?.compact,true);
+        job.finished=true;s.turns.push(t);s.focusTurn=null;
+        if(packet.pdf?.once){s.method="local";s.liveKey=null;s.resumePDF=true;s.follow=false;}
+        if(s.lastShown===job)s.lastShown=t;
+        if(job.stopped&&s===this.s)this.notice("已停止，已收到的文字保留在原对话中。");
+        await this.storeTurn(s,t);
+      }
+      if(!job.stopped){
+        const safe=e instanceof Leaf.UserError;
+        const reason=safe?e.message:"本次提问未完成，请检查文献和模型设置。";
+        const message=partial?reason+" 已收到的内容已保留。":reason;
+        let recovery=safe?(e.recovery||""):"";
+        const pdf=packet?.pdf;
+        const once=recovery==="once"&&pdf?.mode==="live"&&pdf.count&&!pdf.previous&&!pdf.once&&pdf.key;
+        if(recovery==="once"&&!once)recovery="";
+        s.failed={message,recovery,usage:safe&&!!e.usage,question,model:cfg?.model,time:Date.now(),interrupted:!!partial,
+          ...(once?{pdfKey:pdf.key,low:!!pdf.low,channel:packet.channel}:{})};
+        if(!safe)Zotero.debug("Paperleaf ask: "+e?.name);
+        if(!partial||!s.historyWarning)this.showAskError(s);
       }
     }finally {
+      clearTimeout(paintTimer);
+      job.preview=null;
       if(s.job===job){
         s.job=null;
+        if(!this.closed&&!job.finished&&(!job.preparing||s.failed||hadError))this.topicChanged(s);
         if(s===this.s&&!this.closed) {
           this.drawPapers();this.drawTurns();this.updateControls();
         }

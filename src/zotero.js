@@ -24,6 +24,15 @@ const Bridge=(()=>{
     Services.prefs.setStringPref(pref,JSON.stringify(cfg));
     return cfg;
   }
+  // A context edit is entirely local. It never fetches models, touches
+  // saved credentials, changes the selected service, or alters a live request.
+  function setContext(limit,depth){
+    const cfg=options();
+    if(!cfg)Leaf.fail("请先连接模型。");
+    const next=Leaf.config({...cfg,limit,depth});
+    Services.prefs.setStringPref(pref,JSON.stringify(next));
+    return next;
+  }
   function setEffort(value) {
     const cfg=options();
     if(!cfg) Leaf.fail("请先连接模型。");
@@ -49,23 +58,22 @@ const Bridge=(()=>{
     const response=await Transport.request(job,api,{method:"POST",headers:{...headers(api,typed),"Content-Type":"application/json"},
       body:JSON.stringify(body)},async res=>{
         if(!res.ok) {
-          if(Array.isArray(messages.at(-1)?.content)&&[400,404,422].includes(res.status)){
-            let data;try{data=await Transport.json(res);}catch{}
-            if(Leaf.hasEffortError(data))Leaf.effortError();
+          const file=Array.isArray(messages.at(-1)?.content);
+          let data;try{data=await Transport.json(res);}catch{}
+          if(file&&[400,404,422].includes(res.status)){
             const err=data?.error||{};
             if(/file[_ ]?(not[_ ]?found|expired)|no such file|file.*does not exist|file.*not found/i.test([err.code,err.message].join(" "))){
               const ex=new Leaf.UserError("PDF 编号无效。");ex.fileMissing=true;throw ex;
             }
-            Leaf.fail("模型无法处理这次 PDF 请求。请核对模型是否支持文件输入、上下文长度与服务权限。已上传的文件编号会保留。");
           }
-          if(cfg.effort&&[400,422].includes(res.status)){
-            let data;try{data=await Transport.json(res);}catch{}
-            if(Leaf.hasEffortError(data)) Leaf.effortError();
-          }
+          Leaf.checkProblem(data,res.status,file);
+          if(cfg.effort&&[400,422].includes(res.status)&&Leaf.hasEffortError(data))Leaf.effortError();
+          if(file&&[400,422].includes(res.status))
+            throw Leaf.problem("file","模型拒绝了 PDF 请求。请检查文件和模型权限，已上传的文件编号会保留。","text");
           Leaf.fail(Leaf.httpError(res.status));
         }
         return Transport.json(res);
-      },cfg.effort?180000:120000,"无法连接模型服务。请核对地址、网络和证书，本机服务需先启动。");
+      },job.type==="chat"?Transport.answerTimeout:cfg.effort?180000:120000,"无法连接模型服务。请核对地址、网络和证书，本机服务需先启动。");
     return Leaf.decode(response);
   }
   async function models(address,typed,job) {
@@ -257,5 +265,5 @@ const Bridge=(()=>{
   function stop(){
     GPT.stop();Transport.stop();Vault.reset();cached.clear();
   }
-  return {pdfPages,options,setEffort,selection,uniqueItems,textOf,clearConfig,saveConfig,keyFor,keyState,task,complete,models,selected,paperFor,pageIn,context,saveNote,copy,stop,forgetAll};
+  return {pdfPages,options,setContext,setEffort,selection,uniqueItems,textOf,clearConfig,saveConfig,keyFor,keyState,task,complete,models,selected,paperFor,pageIn,context,saveNote,copy,stop,forgetAll};
 })();

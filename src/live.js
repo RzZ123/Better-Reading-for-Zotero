@@ -4,8 +4,8 @@ const LivePDF=(()=>{
   const endpoint="wss://api.openai.com/v1/responses";
   const handshake="https://api.openai.com/v1/responses";
   const sockets=new Map();
-  const error=text=>new Leaf.UserError(text);
   const lost="PDF 会话已结束。可切换「全文续问」继续，或重新确认发送 PDF。没有自动重传。";
+  const error=text=>text===lost?Leaf.problem("disconnected",text,"text"):new Leaf.UserError(text);
   function status(key){
     const active=sockets.get(key);
     return active?.ready&&!active.closed&&active.previous?active:null;
@@ -34,30 +34,36 @@ const LivePDF=(()=>{
     try{
       if(text.length>8000000)throw error("ChatGPT 返回的数据过长。");
       const msg=JSON.parse(text);
-      if(msg.stream_id&&msg.stream_id!=="paperleaf")return;
-      if(msg.type==="response.output_text.delta"&&typeof msg.delta==="string"){
-        a.answer+=msg.delta;
-        if(a.answer.length>2000000)throw error("回答过长，请缩短问题。");
-        a.job.preview?.(a.answer);return;
-      }
+      // This socket only uses the implicit default stream. Ignore named
+      // streams, including unrelated completions with a different response ID.
+      if(msg.stream_id)return;
+      a.answer=GPT.outputText(msg,a.answer,a.job);
       if(msg.type==="response.refusal.delta")throw error("模型拒绝回答。请调整问题或材料。");
       if(["error","response.failed","response.incomplete"].includes(msg.type)){
         const info=msg.response?.error||msg.error||msg;
+        const status=Number(msg.status)||0;
+        Leaf.checkProblem(msg,status,true,true);
         if(Leaf.hasEffortError(info))Leaf.effortError();
-        if(/previous_response|connection_limit|connection_expired/.test(info.code||""))throw error(lost);
-        if(/file|image|context_length|limit_exceeded|size/i.test(info.code||"")&&!/usage|rate/.test(info.code))
-          throw error("PDF 过大或当前模型不支持文件。请减少文献，或改用「全文续问」。");
-        if(msg.status===429||/usage|rate/.test(info.code||""))throw error("ChatGPT 额度或频率受限，请稍后再试。");
-        throw error("模型没有完成 PDF 请求。请检查模型权限和文件大小，或改用「全文续问」。");
+        if([401,402,403].includes(status))throw error("ChatGPT 授权或工作区权限不足，请在设置中检查账号和模型。");
+        // Only describe categories we recognize. Never expose arbitrary error
+        // bodies (they can contain input data). No silent replay over HTTP.
+        const number=Number.isInteger(status)&&status>=400&&status<=599?"（"+status+"）":"";
+        const parameter=info.code==="unsupported_parameter"||/unsupported parameter|unknown parameter|unrecognized request argument/i.test(String(info.message||""));
+        const why=parameter?"ChatGPT 不接受本次 PDF 长连接的请求参数":"ChatGPT 未完成 PDF 会话请求";
+        if(!e.previous&&msg.type==="error"&&!a.answer){
+          throw Leaf.problem(parameter?"parameter":"rejected",why+number+"。可预览单次发送完整 PDF，确认后才会重传。","once");
+        }
+        throw Leaf.problem("rejected",why+number+"。没有自动重传。","text");
       }
       if(msg.type!=="response.completed")return;
       const response=msg.response;
       const id=response?.id;
       if(typeof id!=="string"||!id.length||id.length>500||(response.status&&response.status!=="completed"))throw error(lost);
-      const whole=(response.output||[]).flatMap(t=>t.content||[]).filter(t=>t.type==="output_text").map(t=>t.text).join("");
-      const answer=Leaf.clean(whole||a.answer);
+      const answer=Leaf.clean(a.answer);
       if(!answer||answer.length>2000000)throw error("ChatGPT 未返回可用文字，请检查模型设置。");
       e.previous=id;e.active=null;
+      // An idle socket may be released. Never expire one mid-answer.
+      e.expire=setTimeout(()=>{if(!e.active&&!e.busy)dispose(e);},59*60*1000);
       a.resolve(answer);
     }catch(ex){dispose(e,ex instanceof Leaf.UserError?ex:error("无法解析 PDF 会话的响应。"));}
   }
@@ -69,7 +75,7 @@ const LivePDF=(()=>{
       ws.initLoadInfo(null,Services.scriptSecurityManager.getSystemPrincipal(),null,
         Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,Ci.nsIContentPolicy.TYPE_WEBSOCKET);
       ws.loadInfo.allowDeprecatedSystemRequests=true;
-      const failure=()=>error("ChatGPT 的 PDF 长连接未建立。可切换「全文续问」，或检查网络和账号权限。");
+      const failure=()=>Leaf.problem("connection","无法建立 PDF 长连接。本次未传 PDF，可预览单次发送。","once");
       let applied=false,registered=false;
       const topic="http-on-modify-request";
       // nsIWebSocketChannel has no request-header setter. Bind our auth exclusively
@@ -103,7 +109,6 @@ const LivePDF=(()=>{
             e.remove();
             if(!applied||e.closed||ws.URI.spec!==endpoint){reject(failure());return;}
             e.ready=true;e.openReject=null;
-            e.expire=setTimeout(()=>dispose(e),59*60*1000);
             resolve();
           },
           onStop(){if(!e.ready)reject(failure());dispose(e);},
@@ -124,7 +129,9 @@ const LivePDF=(()=>{
       const last=standard.input.at(-1);
       last.content=[...inputs,{type:"input_text",text:last.content}];
     }
-    return {type:"response.create",stream_id:"paperleaf",...standard};
+    // We already dedicate a connection to each conversation. The ChatGPT
+    // account endpoint rejects the optional stream_id field, even on turn 1.
+    return {type:"response.create",...standard};
   }
   async function send(owner,cfg,packet,job,inputs,changed){
     const pdf=packet.pdf;
@@ -138,6 +145,7 @@ const LivePDF=(()=>{
       sockets.set(pdf.key,e);
     }
     if(e.active||e.busy)throw error("这个 PDF 会话正在回答。");
+    clearTimeout(e.expire);e.expire=null;
     e.busy=true;
     const cancel=()=>{const why=error("已停止。");e.openReject?.(why);dispose(e,why);};
     job.controller.signal.addEventListener("abort",cancel,{once:true});
@@ -150,9 +158,10 @@ const LivePDF=(()=>{
         const request=frame(cfg,packet.messages,inputs,e.previous);
         return new Promise((resolve,reject)=>{
           e.active={resolve,reject,job,answer:""};
-          e.ws.sendMsg(JSON.stringify(request));
+          try{e.ws.sendMsg(JSON.stringify(request));}
+          catch{reject(Leaf.problem("connection","长连接未能发送请求。没有自动重传。",pdf.previous?"text":"once"));}
         });
-      },240000,"ChatGPT 的 PDF 会话中断。可改用「全文续问」，不会自动重传。");
+      },Transport.answerTimeout,"ChatGPT 的 PDF 会话中断。可改用「全文续问」，不会自动重传。");
     }catch(ex){dispose(e);throw ex;}
     finally{e.busy=false;job.controller.signal.removeEventListener("abort",cancel);}
   }

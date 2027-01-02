@@ -266,11 +266,14 @@ const GPT=(()=>{
         if(!res.ok) {
           let data;
           try{data=await Transport.json(res);}catch{}
+          if(body)Leaf.checkProblem(data,res.status,Array.isArray(body.input?.at(-1)?.content),true);
           if(body?.reasoning&&[400,422].includes(res.status)&&Leaf.hasEffortError(data)) Leaf.effortError();
+          if(Array.isArray(body?.input?.at(-1)?.content)&&[400,422].includes(res.status))
+            throw Leaf.problem("rejected","ChatGPT 拒绝了这次 PDF 请求。请核对模型和文件，或改用文字。没有自动重传。","text");
           failure(res.status,data?.error?.code);
         }
         return read(res);
-      },body?180000:25000,"无法连接 ChatGPT。请检查网络，或在设置中选择其他服务。");
+      },!body?25000:job.type==="chat"?Transport.answerTimeout:180000,"无法连接 ChatGPT。请检查网络，或在设置中选择其他服务。");
     } finally {inFlight.delete(job);}
   }
   async function models(client,job) {
@@ -293,7 +296,28 @@ const GPT=(()=>{
     const input=messages.filter(m=>["user","assistant"].includes(m.role)).map(({role,content})=>({role,content}));
     return {model,input,...(Leaf.efforts.includes(effort)?{reasoning:{effort}}:{}),...(instructions?{instructions}:{}),store:false,stream:true};
   }
-  async function stream(res,job) {
+  // SSE and PDF WebSockets use the same output events. Never expose private
+  // reasoning, control events, request fields, or error payloads as an answer.
+  function outputText(ev,answer,job){
+    let next=answer;
+    if(ev.type==="response.output_text.delta"&&typeof ev.delta==="string"){
+      next+=ev.delta;
+    }else if(ev.type==="response.output_text.done"&&typeof ev.text==="string"){
+      if(ev.text.startsWith(answer))next=ev.text;
+    }else if(["response.completed","response.incomplete","response.failed"].includes(ev.type)&&Array.isArray(ev.response?.output)){
+      const whole=ev.response.output.filter(t=>!t?.type||t.type==="message")
+        .flatMap(t=>Array.isArray(t?.content)?t.content:[])
+        .filter(c=>c?.type==="output_text"&&typeof c.text==="string").map(c=>c.text).join("");
+      if(whole&&(ev.type==="response.completed"||whole.startsWith(answer)))next=whole;
+    }
+    if(next.length>2000000) Leaf.fail("输出过长，请缩短问题。");
+    if(next!==answer&&!job.controller?.signal.aborted){
+      job.onOutput?.(next);
+      job.preview?.(next);
+    }
+    return next;
+  }
+  async function stream(res,job,file=false) {
     let buffer="",answer="",done=false,lines=[];
     function event() {
       if(!lines.length) return;
@@ -301,19 +325,17 @@ const GPT=(()=>{
       if(!data||data==="[DONE]") return;
       let ev;
       try {ev=JSON.parse(data);}catch{Leaf.fail("ChatGPT 返回了无法读取的数据。");}
-      if(ev.type==="response.output_text.delta"&&typeof ev.delta==="string") {
-        answer+=ev.delta;
-        if(answer.length>2000000) Leaf.fail("输出过长，请缩短问题。");
-        job.preview?.(answer);
-      }
+      answer=outputText(ev,answer,job);
       if(ev.type==="response.refusal.delta") Leaf.fail("模型拒绝回答。请调整问题。");
+      if(["error","response.failed","response.incomplete"].includes(ev.type))
+        Leaf.checkProblem(ev,Number(ev.status)||0,file,true);
       if((ev.type==="response.failed"||ev.type==="error")&&Leaf.hasEffortError(ev.response?.error||ev.error||ev)) Leaf.effortError();
-      if(ev.type==="response.failed"||ev.type==="error") failure(null,ev.response?.error?.code||ev.code||ev.error?.code);
-      if(ev.type==="response.incomplete") Leaf.fail("ChatGPT 回答未完成，请缩短输入后重试。");
+      if(file&&(ev.type==="response.failed"||ev.type==="error")&&![401,402,403,404].includes(Number(ev.status)))
+        throw Leaf.problem("rejected","服务未完成这次 PDF 请求。可换用支持文件的模型，或改用文字。没有自动重传。","text");
+      if(ev.type==="response.failed"||ev.type==="error") failure(Number(ev.status)||null,ev.response?.error?.code||ev.code||ev.error?.code);
+      if(ev.type==="response.incomplete") Leaf.fail("ChatGPT 未完成这次回答。");
       if(ev.type==="response.completed") {
         if(ev.response?.status&&ev.response.status!=="completed") Leaf.fail("ChatGPT 回答未完成。");
-        if(!answer&&Array.isArray(ev.response?.output)) answer=ev.response.output.flatMap(item=>item.content||[])
-          .filter(c=>c.type==="output_text"&&typeof c.text==="string").map(c=>c.text).join("");
         done=true;
       }
     }
@@ -339,20 +361,23 @@ const GPT=(()=>{
         }
         consume(decoder.decode()+"\n\n");
       } finally {
-        try{await reader.cancel();}catch{}
+        // A server or proxy can leave the transport open after the terminal
+        // event. Stream teardown must not hold a completed answer hostage.
+        try{reader.cancel()?.catch?.(()=>{});}catch{}
       }
     } else consume(await res.text()+"\n\n");
     job.check();
-    if(!done) Leaf.fail("ChatGPT 连接中断，未收到完整回答。请重试。");
+    if(!done) Leaf.fail(answer.trim()?"ChatGPT 连接中断，回答未完成。":"ChatGPT 连接中断，未收到回答。请重试。");
     if(!answer.trim()) Leaf.fail("ChatGPT 没有返回文字，请检查模型设置。");
     return Leaf.clean(answer);
   }
   async function complete(cfg,messages,job) {
-    return api(cfg.client,job,"responses",payload(cfg.model,messages,cfg.effort),res=>stream(res,job));
+    const file=Array.isArray(messages.at(-1)?.content);
+    return api(cfg.client,job,"responses",payload(cfg.model,messages,cfg.effort),res=>stream(res,job,file));
   }
   function stop() {
     shutdown=true;pending?.cancel();
     for(const job of inFlight.keys()) job.cancel();
   }
-  return {withAccess,usage,accounts,login,welcomed,models,signOut,complete,stop,handle,payload,stream};
+  return {withAccess,usage,accounts,login,welcomed,models,signOut,complete,stop,handle,payload,stream,outputText};
 })();

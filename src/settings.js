@@ -182,9 +182,9 @@ Object.assign(LeafPanel.prototype,{
     const busy=!!(this.connecting||this.testing||this.loading||this.busySaving||this.loggingOut);
     const noModel=direct&&!$("gpt-model").value;
     $("test").disabled=(!this.testing&&busy)||noModel;
-    $("save").disabled=busy||noModel;
+    $("save").disabled=busy||!this.contextOnly&&noModel;
     label($("test"),this.testing?"stop":"pulse",this.testing?"停止测试":"测试连接");
-    for(const id of ["api","account","api-choices","key","remember","forget","model-name","gpt-model","limit","sign-in","reauthorize","sign-out","switch-api"]) $(id).disabled=busy;
+    for(const id of ["api","account","api-choices","key","remember","forget","model-name","gpt-model","limit","history-depth","sign-in","reauthorize","sign-out","switch-api"]) $(id).disabled=busy;
     $("effort").disabled=busy||$("effort").options.length<=1;
     $("auto-follow").disabled=busy;
     $("preset").disabled=!!(this.connecting||this.busySaving||this.loggingOut);
@@ -194,9 +194,22 @@ Object.assign(LeafPanel.prototype,{
       $(id).disabled=busy&&!this.loading;label($(id),this.loading?"stop":"sync",this.loading?"停止获取":text);
     }
   },
-  configure(show){
+  bindContext(){
+    const {$}=this;
+    const presets=[["context-small","8000","2"],["context-default","24000","auto"],["context-long","120000","12"]];
+    const sync=()=>{
+      for(const [id,n,d] of presets)$(id).setAttribute("aria-pressed",String($("limit").value===n&&$("history-depth").value===d));
+    };
+    for(const [id,n,d] of presets)$(id).onclick=()=>{$("limit").value=n;$("history-depth").value=d;sync();};
+    for(const id of ["limit","history-depth"])$(id).onchange=sync;
+    this.syncContext=sync;
+  },
+  configure(show,contextOnly=false){
     const {$}=this;
     this.closeArchive();this.closePreview();this.notice("");this.stopSettings();this.translationConfig(false);
+    this.contextOnly=!!(show&&contextOnly&&Bridge.options());
+    $("config").classList.toggle("context-only",this.contextOnly);
+    $("config-heading").textContent=this.contextOnly?"上下文设置":"模型设置";
     this.setup=show;$("settings").setAttribute("aria-pressed",String(show));
     $("reading").hidden=show;$("config").hidden=!show;
     $("key").value="";
@@ -205,8 +218,12 @@ Object.assign(LeafPanel.prototype,{
     const url=cfg?.api.replace(/\/chat\/completions$/,"")||"";
     const service=!cfg||cfg.kind==="chatgpt"?"chatgpt":Object.keys(providers).find(k=>providers[k][0]===url)||"custom";
     $("limit").value=String(cfg?.limit||24000);
+    $("history-depth").value=String(cfg?.depth||"auto");
     $("auto-follow").checked=cfg?.autoFollow===true;this.editModelID=null;
     $("config").querySelector(".scroll").scrollTop=0;
+    if(this.contextOnly){
+      this.syncContext();this.settingsControls();$("limit").focus();return;
+    }
     this.changeService(service,cfg);
     $("preset").focus();
   },
@@ -370,7 +387,7 @@ Object.assign(LeafPanel.prototype,{
   },
   getConfig(){
     const {$}=this;
-    const common={limit:$("limit").value,levels:this.effortMetadata,effort:$("effort").value,autoFollow:$("auto-follow").checked};
+    const common={limit:$("limit").value,depth:$("history-depth").value,levels:this.effortMetadata,effort:$("effort").value,autoFollow:$("auto-follow").checked};
     if($("preset").value==="chatgpt"){
       return Leaf.config({...common,kind:"chatgpt",client:$("account").value,model:$("gpt-model").value});
     }
@@ -393,6 +410,11 @@ Object.assign(LeafPanel.prototype,{
   async saveConfig(){
     const {$}=this;
     if(this.testing||this.loading||this.connecting||this.busySaving||this.loggingOut) return;
+    if(this.contextOnly){
+      Bridge.setContext($("limit").value,$("history-depth").value);
+      this.configure(false);refreshWindows(this);
+      this.notice("已保存上下文设置，下一问生效。");$("ask").focus();return;
+    }
     const cfg=this.getConfig();
     this.busySaving=true;this.settingsControls();
     try{

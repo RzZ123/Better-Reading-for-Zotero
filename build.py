@@ -21,7 +21,7 @@ for name, code_name in [("katex", "Typesetter"), ("markdown-it", "Markdown")]:
     data = payload.decode().split("//# sourceMappingURL=")[0]
     notices.append(name+" "+meta["version"]+" · "+meta["url"]+"\n"+(vendor/(name+"-LICENSE.txt")).read_text())
     script += "\nconst "+code_name+" = (()=>{const module={exports:{}};const exports=module.exports;\n"+data+"\n;return module.exports;})();\n"
-for file in ["core.js","services.js","translate-math.js","translate.js","chatgpt.js","zotero.js","search.js","continuity.js","archive.js","live.js","pdf.js","reading.js","rich.js","panel.js","settings.js","workspace.js","library.js","topics.js","library-sets.js","launcher.js","bootstrap.js"]:
+for file in ["core.js","services.js","translate-math.js","translate.js","chatgpt.js","zotero.js","search.js","continuity.js","archive.js","live.js","pdf.js","reading.js","rich.js","chat-copy.js","panel.js","settings.js","workspace.js","library.js","topics.js","library-sets.js","launcher.js","bootstrap.js"]:
     script += "\n// " + file + "\n" + read(file) + "\n"
 dest = out / ("Paperleaf-" + manifest["version"] + ".xpi")
 with zipfile.ZipFile(dest, "w") as z:

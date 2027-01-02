@@ -28,7 +28,8 @@ const Papers=(()=>{
     try{
       path=await item.getFilePathAsync();stat=await IOUtils.stat(path);
     }catch{Leaf.fail("找不到文献 "+(doc.code||"")+" 的 PDF。请先下载到本机。");}
-    if(!stat.size||stat.size>=50000000)Leaf.fail("单份 PDF 需小于 50 MB。可切换到文字模式。");
+    if(!stat.size)Leaf.fail("PDF 是空文件。请重新下载附件。");
+    if(stat.size>=50000000)throw Leaf.problem("size",(doc.code?"文献 "+doc.code+" 的 PDF 为 ":"这份 PDF 为 ")+pretty(stat.size)+"，单份须小于 50 MB。可以只发送本机检索出的文字。","text");
     const stamp=JSON.stringify([path,stat.size,stat.lastModified]);
     const cached=infoCache.get(doc.pdfID);
     if(!full&&cached?.stamp===stamp)return {size:stat.size,hash:cached.hash};
@@ -67,7 +68,7 @@ const Papers=(()=>{
     const docs=plans(details,scope?await Archive.files(scope):[]);
     if(docs.some(d=>d.duplicate))Leaf.fail("本次选择中有内容完全相同的 PDF，请在文献清单里只保留一份。");
     const bytes=docs.reduce((n,d)=>n+d.size,0);
-    if(bytes>50000000)Leaf.fail("本次 PDF 合计超过 50 MB，请减少勾选的论文，或选择文字模式。");
+    if(bytes>50000000)throw Leaf.problem("size","所选 PDF 合计 "+pretty(bytes)+"，超过 50 MB。请减少勾选，或只发送文字。","text");
     const route=Reading.key(s,cfg);
     const key=Archive.digest(JSON.stringify([route,docs.map(d=>[d.hash,d.doc.code])]));
     const session=mode==="live"?LivePDF.status(key):null;
@@ -78,22 +79,27 @@ const Papers=(()=>{
     for(const d of docs){
       job.check();
       const pages=await Bridge.pdfPages(d.doc.pdfID);
+      d.pages=pages.length;
       sources.push(Reading.source(d.doc,pages,"PDF"));
     }
     const refs=docs.map(d=>(d.doc.code?"["+d.doc.code+"] ":"")+d.doc.title.slice(0,400)).join("\n");
     const text=previous?question:"本次 PDF 共 "+docs.length+" 份，顺序如下\n"+refs+"\n\n我的问题\n"+question;
     const turns=previous?[]:list;
-    const messages=[{role:"system",content:instructions},...Reading.historyMessages(turns),{role:"user",content:text}];
-    const brief=docs.map(d=>({code:d.doc.code,title:d.doc.title,kind:previous?"连接内复用":d.fileid?"复用文件编号":"待发送",amount:pretty(d.size)}));
+    const messages=[{role:"system",content:instructions},...Reading.historyMessages(turns,cfg),{role:"user",content:text}];
+    const brief=docs.map(d=>({code:d.doc.code,title:d.doc.title,kind:previous?"连接内复用":d.fileid?"复用文件编号":"待发送",amount:(d.pages?d.pages+" 页 · ":"")+pretty(d.size)}));
     const label=mode==="live"?(previous?"PDF 会话 · 不重传":"PDF 会话 · "+pretty(bytes)):
       count?"新上传 "+count+" 份 · 共 "+docs.length+" 份":"文件编号复用 · "+docs.length+" 份";
     return {messages,sources,brief,label,channel:route,count:turns.length,signature:"pdf",size:0,
-      pdf:{key,scope,mode,docs,previous,bytes,count,expire:false}};
+      pdf:{key,scope,mode,docs,previous,bytes,count,expire:false,once:false,low:false}};
   }
   function explain(pdf){
-    if(pdf.mode==="live")return pdf.previous?
-      "同一 ChatGPT 连接已保留 PDF。本次只发新问题、指令和上次响应编号。断线或重启后会改用全文续问，重新传 PDF 需另行确认。":
-      "确认后将整份 PDF（含图表、批注和文件内元数据）发给 ChatGPT。同一连接内可继续追问。重启后可用「全文续问」结合本机证据。断线、换组合或重启后，原 PDF 连接无法继续。模型可能按全文和图像计入用量。";
+    if(pdf.mode==="live"&&!pdf.previous){
+      const pages=pdf.docs.reduce((n,d)=>n+(d.pages||0),0);
+      const count=pages&&pdf.docs.every(d=>d.pages)?"共 "+pages+" 页 · ":"";
+      return count+pretty(pdf.bytes)+"。确认后将完整 PDF（含图表、内嵌批注和元数据）发送给 ChatGPT。正文和每页图片都占用上下文，文件大小不能代表用量。"+
+        (pdf.once?"只发送这一次，后续改用本机全文续问。":"后续在同一连接内复用，断线后不自动重传。");
+    }
+    if(pdf.mode==="live")return "同一 ChatGPT 连接已保留 PDF。本次只发新问题、指令和上次响应编号。断线或重启后会改用全文续问，重新传 PDF 需另行确认。";
     return pdf.count?
       "将向 OpenAI API 上传 "+pdf.count+" 份完整 PDF，包含图表、批注和文件内元数据。默认保留至你从「历史 → 云端文件」删除。相同密钥下，单篇和多篇可共用编号。每轮引用仍可能按全文和图像计费。":
       "不会重新上传文件。本次发送已上传的文件编号、下方文字和模型参数。OpenAI API 每轮仍可能按全文和图像计费。";
@@ -116,7 +122,11 @@ const Papers=(()=>{
       form.append("file",new win.Blob([loaded.bytes],{type:"application/pdf"}),"paper-"+(d.doc.code||"1")+".pdf");
       if(pdf.expire){form.append("expires_after[anchor]","created_at");form.append("expires_after[seconds]","2592000");}
       const response=await Transport.request(job,filesURL,{method:"POST",headers:headers(cfg,pdf.scope),body:form},async res=>{
-        if(!res.ok)Leaf.fail("PDF 上传失败。"+Leaf.httpError(res.status));
+        if(!res.ok){
+          let info;try{info=await Transport.json(res);}catch{}
+          Leaf.checkProblem(info,res.status,true);
+          Leaf.fail("PDF 上传失败。"+Leaf.httpError(res.status));
+        }
         const info=await Transport.json(res);
         urlFor(info?.id);
         // Save immediately, including if a later file or completion in the batch fails.
@@ -144,8 +154,10 @@ const Papers=(()=>{
     const pdf=packet.pdf;
     if(!pdf||s.method!==pdf.mode||channel(cfg)!==pdf.mode)Leaf.fail("发送方式已改变，请重新预览。");
     if(pdf.count&&!confirmed)Leaf.fail("首次发送完整 PDF 需要先确认。");
+    if((pdf.once||pdf.low)&&pdf.mode!=="live")Leaf.fail("当前模式不支持单次发送或图片细节选项，请重新预览。");
     if(pdf.mode==="live"){
       const inputs=[];
+      if(pdf.previous&&(pdf.once||pdf.low))Leaf.fail("已连接的 PDF 不能改用单次发送或更改图片细节。");
       if(pdf.previous){
         for(const d of pdf.docs)if((await inspect(d.doc,job)).hash!==d.hash)Leaf.fail("PDF 在预览后发生了变化，请重新核对材料。");
       }
@@ -153,8 +165,18 @@ const Papers=(()=>{
         for(const d of pdf.docs){
           const loaded=await inspect(d.doc,job,true);
           if(loaded.hash!==d.hash)Leaf.fail("预览后附件已改变，请重新预览。");
-          inputs.push({type:"input_file",filename:"paper-"+(d.doc.code||"1")+".pdf",file_data:"data:application/pdf;base64,"+base64(loaded.bytes)});
+          inputs.push({type:"input_file",...(pdf.low?{detail:"low"}:{}),filename:"paper-"+(d.doc.code||"1")+".pdf",file_data:"data:application/pdf;base64,"+base64(loaded.bytes)});
         }
+      }
+      job.check();
+      if(pdf.once){
+        // Explicit opt-in on the first preview only. No WebSocket, no Files API,
+        // no retry of a request that might already have reached the provider.
+        if(!confirmed||!pdf.count||!inputs.length||pdf.previous||LivePDF.status(pdf.key))
+          Leaf.fail("请重新核对并确认单次发送的 PDF。");
+        const last=packet.messages.at(-1);
+        const messages=[...packet.messages.slice(0,-1),{role:"user",content:[...inputs,{type:"input_text",text:last.content}]}];
+        return GPT.complete(cfg,messages,job);
       }
       s.liveKey=pdf.key;
       return LivePDF.send(s,cfg,packet,job,inputs,changed);

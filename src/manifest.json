@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "研笺 · Paperleaf",
-  "version": "1.6.0",
-  "description": "多篇问答与本组对话历史、PDF 本文对话、ChatGPT 跨重启全文续问、划词翻译与公式排版、Zotero 笔记。",
+  "version": "1.7.3",
+  "description": "单篇与多篇论文问答、可调长文上下文、并行对话、ChatGPT 跨重启全文续问、公式翻译与 Zotero 笔记。",
   "author": "Paperleaf",
   "icons": {
     "48": "icon.svg",

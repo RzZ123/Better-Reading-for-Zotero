@@ -52,6 +52,7 @@
     </nav>
     <div id="setup" hidden><span>首次使用 AI 功能，请先连接模型。</span><button id="setup-btn" class="link">去设置</button></div>
     <section id="chat">
+      <button id="copy-selection" type="button" data-icon="copy" hidden title="只复制选中的问答文字，公式保留 LaTeX" aria-keyshortcuts="Meta+C Control+C">复制选中</button>
       <div id="topic-bar" class="row" hidden>
         <button id="topic-toggle" class="link" aria-expanded="false" aria-controls="topic-shelf" data-icon="history">
           <span id="topic-kind">本文对话</span><span id="topic-count"></span><i data-icon="down"></i>
@@ -106,21 +107,21 @@
           <button data-prompt="请按研究设计、数据来源、方法步骤和评价指标拆解这项研究，并标明依据。" data-icon="layers">拆解研究方法<i data-icon="arrow"></i></button>
           <button data-prompt="这项研究有哪些局限？请区分作者明确承认的问题和你根据文中证据推断的问题。" data-icon="scope">找出研究局限<i data-icon="arrow"></i></button>
         </div>
-      </div><div id="conversation" role="log" aria-live="polite"></div></div>
+      </div><div id="conversation" tabindex="-1" role="log" aria-live="polite"></div></div>
       <div class="bottom" id="chat-bottom">
         <div id="quote" hidden><span></span><button id="unquote" class="icon" title="取消引用选文" aria-label="取消引用选文" data-icon="close"></button></div>
         <div class="row" id="sending-bar">
           <div class="row" id="sending-mode" role="group" aria-label="本次材料">
             <button id="attach-text" aria-pressed="true" title="随问题发送选定范围的原文">全文检索</button>
             <button id="use-pdf" aria-pressed="false" hidden>PDF 会话</button>
-            <button id="only-follow" aria-pressed="false" title="仅用最近两轮对话，不附论文原文">仅追问</button>
+            <button id="only-follow" aria-pressed="false" title="只用之前的问答片段，不附论文原文">仅追问</button>
           </div>
           <span class="spacer"></span><button class="link" id="preview" data-icon="eye">发送预览</button>
         </div>
         <div id="material-note" class="row" hidden><small id="material-tip"></small><button id="end-session" class="link" hidden>结束</button></div>
         <div id="focus-turn" hidden><i data-icon="reply"></i><span></span><button class="icon" id="remove-focus" aria-label="取消指定的历史问题" title="取消指定的历史问题" data-icon="close"></button></div>
         <div id="composer">
-          <textarea rows="2" id="ask" maxlength="6000" aria-label="向论文提问" placeholder="向这篇论文提问…" spellcheck="false"></textarea>
+          <textarea rows="2" id="ask" title="Enter 发送，Shift + Enter 换行" enterkeyhint="send" aria-keyshortcuts="Enter Control+Enter Meta+Enter" maxlength="6000" aria-label="向论文提问" placeholder="向这篇论文提问…" spellcheck="false"></textarea>
           <div class="row">
             <select id="scope" aria-label="问答材料范围" title="选择发送给模型的材料">
               <option value="paper">本机全文</option>
@@ -134,10 +135,10 @@
             <span class="spacer"></span>
             <select id="quick-effort" aria-label="推理强度" title="本次及后续的推理强度" hidden></select>
             <button class="icon" id="reset" title="删除此对话的本机历史" aria-label="删除此对话的本机历史" data-icon="clear"></button>
-            <button id="send" class="primary square" title="发送问题 ⌘ / Ctrl + Enter" aria-label="发送问题" data-icon="send"></button>
+            <button id="send" class="primary square" title="Enter 发送，Shift + Enter 换行" aria-label="发送问题" data-icon="send"></button>
           </div>
         </div>
-        <div class="caption row"><button id="model" class="link"></button><span class="spacer"></span><button class="link" id="manage-chat" hidden>管理用量 ↗</button><span id="hint">⌘ + Enter 发送</span></div>
+        <div class="caption row"><button id="model" class="link"></button><span class="spacer"></span><button class="link" id="context-open">上下文</button><button class="link" id="manage-chat" hidden>管理用量 ↗</button><span id="hint">Enter 发送</span></div>
       </div>
     </section>
     <section id="translate" hidden>
@@ -217,6 +218,13 @@
       <div id="preview-docs"></div>
       <div id="local-evidence" hidden></div>
       <div id="file-disclosure" hidden></div>
+      <div id="pdf-options" hidden>
+        <label class="check"><input type="checkbox" id="pdf-low">降低图片细节，节省上下文</label>
+        <small>仍发送完整文件。图表和小字可能看不清，部分模型不支持。</small>
+        <label class="check"><input type="checkbox" id="pdf-once">仅这次发送 PDF，不建立长连接</label>
+        <small>适合经常断线的网络。下一问从本机检索文字，不重传文件。</small>
+      </div>
+      <button class="link" id="preview-local" hidden>改为预览文字，不上传 PDF</button>
       <div class="row"><h3>将发送的文字</h3><span class="spacer"></span><span class="sub" id="preview-size"></span></div>
       <div id="preview-text"></div>
       <label class="check" id="file-expiration" hidden><input type="checkbox" id="expire-cloud"/>新上传的文件在 30 天后自动删除</label>
@@ -226,7 +234,7 @@
   </section>
   <section id="config" hidden>
     <div class="scroll pad">
-      <div class="row"><button id="back" class="icon" title="返回" aria-label="返回阅读" data-icon="back"></button><h2>模型设置</h2></div>
+      <div class="row"><button id="back" class="icon" title="返回" aria-label="返回阅读" data-icon="back"></button><h2 id="config-heading">模型设置</h2></div>
       <div class="field-group">
         <label for="preset">模型服务</label>
         <select class="field" id="preset">
@@ -284,19 +292,38 @@
         <select id="effort" class="field"></select>
         <small id="effort-help">问答和 AI 翻译共用。推理越强，耗时和用量可能越高。</small>
       </div>
-      <div class="field-group">
-        <label for="limit">AI 单次原文上限</label>
+      <div class="context-field" id="context-choices">
+        <p>调整原文和历史用量。模型容量由服务商决定。</p>
+        <div class="row" aria-label="常用设置">
+          <button class="secondary" id="context-small">精简<small>8 千 · 2 轮</small></button>
+          <button class="secondary" id="context-default">默认<small>2.4 万 · 自动</small></button>
+          <button class="secondary" id="context-long">长文<small>12 万 · 12 轮</small></button>
+        </div>
+      </div>
+      <div class="field-group context-field">
+        <label for="limit">每次最多附带的原文</label>
         <select class="field" id="limit">
           <option value="8000">8,000 字符</option><option value="24000" selected>24,000 字符</option>
           <option value="60000">60,000 字符</option><option value="120000">120,000 字符</option>
+          <option value="240000">240,000 字符</option><option value="480000">480,000 字符</option>
         </select>
-        <small>多篇共用这个上限。长文在本机选段，模型指令和对话另计。</small>
+        <small>多篇文献共用。AI 翻译也沿用这个字符上限。完整 PDF 的正文与图片由模型另计。</small>
+      </div>
+      <div class="field-group context-field">
+        <label for="history-depth">最多附带的历史问答</label>
+        <select class="field" id="history-depth">
+          <option value="auto">默认 · 全文续问 4 轮，其他 2 轮</option>
+          <option value="2">2 轮</option><option value="4">4 轮</option>
+          <option value="8">8 轮</option><option value="12">12 轮</option><option value="24">24 轮</option>
+        </select>
+        <small>仅选同一对话的相关片段。调高可能增加用量或超出模型限制，不改变本机历史保存条数。已连接的 PDF 会话由服务端管理上下文。</small>
       </div>
       <div class="field-group">
         <label class="check"><input type="checkbox" id="auto-follow">优先仅用对话追问，暂停全文检索</label>
         <small>默认可继续检索整篇论文。勾选后，普通文字问答会自动切换为「仅追问」，不影响已确认的 PDF 会话。</small>
       </div>
-      <p class="privacy">ChatGPT 的「全文续问」从本机检索全文，按需附上最多 4 轮同话题片段。重启后也可使用。完整 PDF 需另行确认。可在「全部历史」暂停或删除记录。</p>
+      <p class="context-field privacy" id="context-help">这些设置适用于所有新提问。原文较长时可先点「发送预览」核对选段、页码和历史。若模型拒收，可精简本次材料。</p>
+      <p class="privacy">ChatGPT 的「全文续问」从本机检索全文，按设置选取同话题片段。重启后也可使用。完整 PDF 需另行确认。可在「全部历史」暂停或删除记录。</p>
     </div>
     <div class="bottom row"><button id="test" class="secondary" data-icon="pulse">测试连接</button>
       <span class="spacer"></span><button id="save" class="primary" data-icon="check">保存设置</button>
@@ -308,5 +335,5 @@
       <div class="row"><button class="link" id="welcome-usage">管理用量 ↗</button><span class="spacer"></span><button class="primary" id="welcome-ok">知道了</button></div>
     </div>
   </div>
-  <div id="notice" hidden role="status"><span id="feedback"></span><button class="link" id="notice-usage" hidden>管理用量 ↗</button><button class="icon" id="dismiss" aria-label="关闭提示" data-icon="close"></button></div>
+  <div id="notice" hidden role="status"><span id="feedback"></span><button class="link" id="notice-recover" hidden>预览文字</button><button class="link" id="notice-usage" hidden>管理用量 ↗</button><button class="icon" id="dismiss" aria-label="关闭提示" data-icon="close"></button></div>
 </aside>
